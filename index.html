@@ -299,11 +299,12 @@ function drawPeople(s,vx,vy,vw,vh){
 // north elevation of the ancillary with the tower's elevation laid over it, from the same model at the same scale
 var elevDiv=document.getElementById('elev'), elevImg=document.getElementById('elevimg'), towerCv=document.getElementById('towercv');
 
+var CLIP=[new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Plane(new THREE.Vector3(1,0,0),0),new THREE.Plane(new THREE.Vector3(-1,0,0),0)], NOCLIP=[];
 var EP={W:3200,H:2261,S:38.05,cx:1549.5,X0:-16.7825,top:714,Z0:4.205};   // board pixels <-> model metres (1:100)
 var towSeg=null, towKey='';
 // drawn in 2D at the board's own 1:100 mapping (px = cx + (X0 - X)*S, py = top + (Z0 - Z)*S), so it cannot drift from the drawing
 function drawTower(op){
-  towerCv.style.opacity=op*0.5; if(op<=0.001) return;
+  towerCv.style.opacity=op*0.15; if(op<=0.001) return;
   var W=elevDiv.clientWidth,H=elevDiv.clientHeight,k=Math.min(W/EP.W,H/EP.H),dw=EP.W*k,dh=EP.H*k,dx=(W-dw)/2,dy=(H-dh)/2;
   var dpr=Math.min(2,window.devicePixelRatio||1), key=[W,H,dpr].join('x');
   if(!towSeg){ var eg=new THREE.EdgesGeometry(G.existing_b.userData.mesh.geometry,30), pa=eg.attributes.position.array; towSeg=[];
@@ -313,7 +314,7 @@ function drawTower(op){
   towerCv.style.left=dx+'px'; towerCv.style.top=dy+'px'; towerCv.style.width=dw+'px'; towerCv.style.height=dh+'px';
   towerCv.width=Math.round(dw*dpr); towerCv.height=Math.round(dh*dpr);
   var g=towerCv.getContext('2d'), f=k*dpr; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,towerCv.width,towerCv.height);
-  g.strokeStyle='#6E1F17'; g.lineWidth=0.5*dpr; g.lineCap='butt'; g.beginPath();
+  g.strokeStyle='#6E1F17'; g.lineWidth=0.25*dpr; g.lineCap='butt'; g.beginPath();
   for(var n=0;n<towSeg.length;n+=4){
     g.moveTo((EP.cx+(EP.X0-towSeg[n])*EP.S)*f,(EP.top+(EP.Z0-towSeg[n+1])*EP.S)*f);
     g.lineTo((EP.cx+(EP.X0-towSeg[n+2])*EP.S)*f,(EP.top+(EP.Z0-towSeg[n+3])*EP.S)*f); }
@@ -341,40 +342,64 @@ var story=document.getElementById('story'), steps=document.getElementById('steps
 story.style.height=(N*100+60)+'vh';
 
 var cur=0, target=0;
-function progress(){ var r=story.getBoundingClientRect(), vh=window.innerHeight; var t=(-r.top)/(r.height-vh); t=Math.min(1,Math.max(0,t)); return t*(N-0.001); }
+function progress(){ var r=story.getBoundingClientRect(), vh=window.innerHeight; return Math.min(N-1,Math.max(0,(-r.top)/vh)); }   // S = i exactly when card i is on screen
 
 function frame(){
   var rr=story.getBoundingClientRect(); if(rr.bottom<0||rr.top>window.innerHeight){ requestAnimationFrame(frame); return; }   // idle while the model is off screen
-  target=progress(); cur+= (target-cur)*0.12; var S=cur;
-  // new step order: 0 existing, 1 gestures, 2-6 slices..roof, 7-8 ancillary elevation + tower, 9.. roof system
-  var s = S<1.5 ? Math.min(S,0.5) : (S<6.5 ? S-1 : (S<8.5 ? 5.5 : S-3));
-  setOp(G.hist_stair,(1-sm(0.6,1.1,S))*(1-sm(5.55,6.25,s)));
-  var eOp=sm(6.55,6.95,S)*(1-sm(8.25,8.6,S)); elevDiv.style.opacity=eOp; steps.classList.toggle('oncream',eOp>0.4); if(eOp>0.001) drawTower(sm(7.45,7.95,S));
-    // visibility
-  var fadeAll=1-sm(5.55,6.25,s);
-  setOp(G.existing_a,fadeAll); var cutT=sm(0.9,1.4,s); setOp(G.west_orig,(1-cutT)*fadeAll); setOp(G.west_now,cutT*fadeAll); setOp(G.existing_b,fadeAll); setOp(G.ground,fadeAll);
-  setSlice(slices[0],sm(0.55,0.95,s)*(1-sm(2.1,2.5,s))); setSlice(slices[1],sm(0.65,1.05,s)*(1-sm(2.1,2.5,s)));
-  var mIn=sm(1.55,2.1,s); setOp(G.masses,mIn*fadeAll); if(G.masses) G.masses.position.z=(1-mIn)*10;
-  // cutters: fill the pits in ground colour, turn red, lift out
-  if(G.cutters){ var red=sm(2.45,2.85,s), out=sm(3.35,3.85,s); G.cutters.userData.mesh.material.color.set(C.sand).lerp(new THREE.Color(C.r3),red); setOp(G.cutters,(1-out)*fadeAll); G.cutters.position.z=out*14; if(G.cutters.userData.edge) G.cutters.userData.edge.material.opacity=red*(1-out)*0.6; }
-  var stIn=sm(3.75,4.2,s); setOp(G.stairs,stIn*fadeAll); if(G.stairs) G.stairs.position.z=(1-stIn)*6;
-  var rIn=sm(4.55,5.1,s), ex=sm(5.7,6.6,s), shellPhase=sm(7.55,8.2,s);
-  ROOF.forEach(function(k){ var o=G[k]; if(!o) return; var keep=1-shellPhase; setOp(o,rIn*keep); o.position.z=(1-rIn)*14+ex*EXPLODE[k]; });
-  setOp(G.shells,Math.max(sm(4.55,5.1,s)*fadeAll, sm(7.6,8.1,s)));
-  // camera: axon -> worm's eye halfway through the roof system -> shells close-up
-  var worm=sm(6.6,7.3,s), toShell=sm(7.6,8.3,s);
+  var now=performance.now(), dt=Math.min(0.1,(now-(frame.t||now))/1000); frame.t=now;
+  target=progress(); cur+=(target-cur)*(1-Math.exp(-dt*9)); if(Math.abs(target-cur)<0.0005) cur=target; var S=cur;
+  // One step per card. Card i is fully on screen at S = i, and everything that changes between card i-1 and card i
+  // happens inside S in (i-0.85, i-0.15), so every stop is at rest and no two steps ever overlap.
+  function W(i,a,b){ return sm(i-1+(a===undefined?0.15:a), i-1+(b===undefined?0.85:b), S); }
+  // 1 gestures: the historic stair leaves
+  setOp(G.hist_stair,1-W(1));
+  // 2 two slices: the planes come in, then the west buildings are cut
+  var slIn=W(2,0.15,0.5), cutT=W(2,0.5,0.85), slOut=W(3,0.15,0.45);
+  // 3 new masses rise
+  var mIn=W(3,0.45,0.85);
+  // 4 regrade: the fill to be cut turns red and stays on screen; 5 it lifts out, then the stairs come in
+  var red=W(4), out=W(5,0.15,0.45);
+  var stIn=W(5,0.5,0.85), rIn=W(6);
+  // 7 north elevation: the model is sectioned down to the ancillary and turns into the drawing's exact view,
+  //   then the drawing fades in over it; 8 tower over it; 9 back out to the roof system
+  var el=W(7,0.15,0.7)*(1-W(9,0.2,0.75));
+  var eOp=W(7,0.65,0.85)*(1-W(9,0.15,0.3)); elevDiv.style.opacity=eOp; steps.classList.toggle('oncream',eOp>0.4); if(eOp>0.001) drawTower(W(8));
+  // 9 roof system: the existing site fades and the roof is taken apart
+  var fadeAll=1-W(9,0.35,0.65), ex=W(9,0.45,0.85), toRoof=W(9,0.35,0.85);
+  // 10 from below, 11 shells
+  var worm=W(10), shellPhase=W(11,0.15,0.6), toShell=W(11,0.25,0.85);
+  var ctx0=fadeAll*(1-el);   // existing fabric and ground step back while the model becomes the elevation
+  setOp(G.existing_a,ctx0); setOp(G.west_orig,(1-cutT)*ctx0); setOp(G.west_now,cutT*ctx0); setOp(G.existing_b,ctx0); setOp(G.ground,ctx0);
+  setSlice(slices[0],slIn*(1-slOut)); setSlice(slices[1],slIn*(1-slOut));
+  setOp(G.masses,mIn*fadeAll); if(G.masses) G.masses.position.z=(1-mIn)*10;
+  if(G.cutters){ G.cutters.userData.mesh.material.color.set(C.sand).lerp(new THREE.Color(C.r3),red); setOp(G.cutters,(1-out)*fadeAll); G.cutters.position.z=out*14; if(G.cutters.userData.edge) G.cutters.userData.edge.material.opacity=red*(1-out)*0.6; }
+  setOp(G.stairs,stIn*fadeAll); if(G.stairs) G.stairs.position.z=(1-stIn)*6;
+  ROOF.forEach(function(k){ var o=G[k]; if(!o) return; setOp(o,rIn*(1-shellPhase)); o.position.z=(1-rIn)*14+ex*EXPLODE[k]; });
+  setOp(G.shells,Math.max(rIn*fadeAll, shellPhase));
+  // camera: axon -> worm's eye -> shells close-up
   var dir=dirAxon.clone().lerp(dirWorm,worm).normalize().lerp(dirShell,toShell).normalize();
-  var focus=siteC.clone().lerp(roofC.clone().add(new THREE.Vector3(0,0,ex*8)),sm(5.6,6.6,s)).lerp(shellC,toShell);
-  var half=THREE.MathUtils.lerp(48,40,sm(5.6,6.6,s)); half=THREE.MathUtils.lerp(half,12,toShell);
+  var focus=siteC.clone().lerp(roofC.clone().add(new THREE.Vector3(0,0,ex*8)),toRoof).lerp(shellC,toShell);
+  var half=THREE.MathUtils.lerp(48,40,toRoof); half=THREE.MathUtils.lerp(half,12,toShell);
+  if(el>0.0005){
+    // the elevation board's own 1:100 frame on this screen (contain), so the model lands on the drawing line for line
+    var cw=canvas.clientWidth, ch=canvas.clientHeight, kk=Math.min(cw/EP.W,ch/EP.H), ox=(cw-EP.W*kk)/2, oy=(ch-EP.H*kk)/2;
+    var eHalf=ch/2/(kk*EP.S), eX=EP.X0-((cw/2-ox)/kk-EP.cx)/EP.S, eZ=EP.Z0-((ch/2-oy)/kk-EP.top)/EP.S;
+    var e2=el*el*(3-2*el);
+    dir.lerp(new THREE.Vector3(0,1,0),e2).normalize();                  // looking south, from the north
+    focus.lerp(new THREE.Vector3(eX,20,eZ),e2); half=THREE.MathUtils.lerp(half,eHalf,e2);
+    // section planes sweep in and keep only the ancillary's band (y > 13, X -42..11)
+    CLIP[0].constant=-THREE.MathUtils.lerp(-260,13,el); CLIP[1].constant=THREE.MathUtils.lerp(260,42,el); CLIP[2].constant=THREE.MathUtils.lerp(260,11,el);
+    renderer.clippingPlanes=CLIP;
+  } else renderer.clippingPlanes=NOCLIP;
   var a=cam.userData.aspect||1.6; cam.left=-half*a; cam.right=half*a; cam.top=half; cam.bottom=-half; cam.updateProjectionMatrix();
   cam.position.copy(focus).addScaledVector(dir,300); cam.lookAt(focus);
-  
-  
-  var tR=sm(8.55,9.45,s);
+  // 12 inside: into the render, 13 the hall fills with people
+  var s=9.45+Math.max(0,(S-12.15))/0.7*0.95;   // people timing (drawPeople) runs 9.45..10.4 across the step into card 13
+  var tR=W(12,0.15,0.85);
   var w=canvas.clientWidth,h=canvas.clientHeight;
-  if(tR>0.0005){
-    var imgOp=sm(8.95,9.45,s); renderImg.style.opacity=imgOp;
-    var sOv=sm(8.95,9.45,s); setOp(G.shells,1-0.75*sOv); if(G.shells.userData.edge) G.shells.userData.edge.material.opacity=G.shells.userData.eo*(1-0.5*sOv);
+  if(tR>0.0005){ renderer.clippingPlanes=NOCLIP;
+    var imgOp=W(12,0.5,0.85); renderImg.style.opacity=imgOp;
+    var sOv=imgOp; setOp(G.shells,1-0.75*sOv); if(G.shells.userData.edge) G.shells.userData.edge.material.opacity=G.shells.userData.eo*(1-0.5*sOv);
     var rw,rh; if(w/h>RA){rh=h;rw=h*RA;}else{rw=w;rh=w/RA;}   // contain: the render's frame, letterboxed
     var vw=THREE.MathUtils.lerp(w,rw,tR), vh=THREE.MathUtils.lerp(h,rh,tR), vx=(w-vw)/2, vy=(h-vh)/2;
     var th0=Math.tan(THREE.MathUtils.degToRad(3)), th1=Math.tan(VF/2), th=THREE.MathUtils.lerp(th0,th1,tR);
