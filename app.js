@@ -11,7 +11,7 @@ const nav=(a,b)=>`<nav>${a}</nav><div class="area">${b}</div>`
 const modelLink=link('explore','Back to model')
 const tabs=(items,path,i)=>items.map((x,j)=>`<a href="#${path}/${j}" ${j===i?'aria-current="page"':''}>${x}</a>`).join('')
 const zoomTools=btn('minus','−')+btn('fit','Fit')+btn('plus','+')
-const drawingURL=file=>'art/'+file+(/^(?:[0-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=figures5':'')
+const drawingURL=file=>'art/'+file+(/^(?:[0-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=figures7':'')
 const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="${drawingURL(file)}">`
 
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
@@ -365,7 +365,7 @@ function assembly(i,initial=0,direction=0){
   anim.onfinish=()=>{old.remove();busy=false}
  }
 }
-const sources=['Mariano Garrigues legacy<br>COAM','Mariano Garrigues legacy<br>COAM','Øyvind Holmstad<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>','M a n u e l<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>','Mosque-Cathedral of Córdoba']
+const sources=['Mariano Garrigues legacy<br>COAM','Mariano Garrigues legacy<br>COAM','Øyvind Holmstad<br>Wikimedia Commons<br>CC BY-SA 4.0','M a n u e l<br>Wikimedia Commons<br>CC BY-SA 2.0','Mosque-Cathedral of Córdoba']
 const descriptions=['Chancery entrance court and seal','Chancery tower façade','Alhambra celosía','Madrid balconies','The crossing ribs at Córdoba']
 function photo(i,other){
  const block=`<figure class="photo">${pic('p'+i+'.jpg',descriptions[i])}<figcaption class="credit">${sources[i]}</figcaption></figure>`
@@ -376,7 +376,7 @@ const board=(file,alt,tone='')=>'<div class="big"'+(tone?' style="background:'+t
 function narrate(moves=false){
  const sert=kind=>'<div class="media single"><figure class="photo">'+pic('sert-'+kind+'.png','Baghdad embassy, '+kind)+'<figcaption class="credit">Josep Lluís Sert · U.S. Embassy, Baghdad</figcaption></figure></div>'
  function sequence(i){
-  return Array.from({length:systemCounts[i]},(_,k)=>k?'<section></section>':sceneStop(4,board('f'+i*6+'.svg',systems[i]),i?'':'Three systems carry the project. The keyed column: one 400 by 400 column across all three buildings. Outside, the stone reads as one continuous lay. Inside, the column shows itself. In the library the columns extend inward and become the bookshelves.'))
+  return Array.from({length:systemCounts[i]},(_,k)=>k?'<section></section>':sceneStop(4,board('f'+i*6+'.svg',systems[i]),''))
  }
  const stops=[
  '<section class="initial"></section>',
