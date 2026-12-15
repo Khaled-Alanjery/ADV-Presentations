@@ -1,8 +1,10 @@
 const mix=(a,b,u)=>a+(b-a)*u
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
+// Preserve the original six-file offsets in the Illustrator export.
+const systemCounts=[5,5,6]
 const boards=new Map()
 function preload(i){
- for(let n=0;n<6;n++){
+ for(let n=0;n<systemCounts[i];n++){
   const f=6*i+n
   if(boards.has(f))continue
   const img=new Image()

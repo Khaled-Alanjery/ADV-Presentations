@@ -11,7 +11,7 @@ const nav=(a,b)=>`<nav>${a}</nav><div class="area">${b}</div>`
 const modelLink=link('explore','Back to model')
 const tabs=(items,path,i)=>items.map((x,j)=>`<a href="#${path}/${j}" ${j===i?'aria-current="page"':''}>${x}</a>`).join('')
 const zoomTools=btn('minus','−')+btn('fit','Fit')+btn('plus','+')
-const drawingURL=file=>'art/'+file+(/^(?:[1-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=moves5':'')
+const drawingURL=file=>'art/'+file+(/^(?:[1-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=steps16':'')
 const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="${drawingURL(file)}">`
 
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
@@ -237,26 +237,26 @@ function systemView(base,over,i,pos){
   animateSystem(base,over,i,pos)
  }
 }
-function timeline(){
- return Array.from({length:6},(_,n)=>'<button aria-label="Step '+(n+1)+'">'+(n+1)+'.</button>').join('')
+function timeline(i){
+ return Array.from({length:systemCounts[i]},(_,n)=>'<button aria-label="Step '+(n+1)+'">'+(n+1)+'.</button>').join('')
 }
 function assembly(i,initial=0,direction=0){
  clearTimeout(timer);cancelAnimationFrame(turn)
  const old=direction?$('.page'):null
- const dots=timeline()
+ const dots=timeline(i),last=systemCounts[i]-1
  page(nav(modelLink+tabs(systems,'systems',i),'<div class="system">'+pic('f'+(i*6)+'.svg',systems[i])+'<img class="fitted motion" alt="" hidden></div>')+'<footer class="steps">'+btn('prev','Previous')+btn('play','Play')+'<div class="timeline" role="group" aria-label="Assembly steps">'+dots+'</div>'+btn('next','Next')+'</footer>')
  const [base,over]=locateSystem($('.system'),i),steps=all('.timeline button'),play=$('#play')
  let pos=initial,target=initial,running=false
  function paint(){
   systemView(base,over,i,pos)
-  $('.timeline').style.setProperty('--pos',pos*20+'%')
+  $('.timeline').style.setProperty('--pos',pos*100/last+'%')
   steps.forEach((b,n)=>b.setAttribute('aria-pressed',Math.round(pos)===n))
-  play.textContent=running?'Pause':pos===5?'Replay':'Play'
+  play.textContent=running?'Pause':pos===last?'Replay':'Play'
  }
  function travel(to,auto=false){
   busy=true
   clearTimeout(timer);cancelAnimationFrame(turn)
-  running=auto;target=Math.min(5,Math.max(0,to))
+  running=auto;target=Math.min(last,Math.max(0,to))
   function advance(){
    const from=pos,end=target>pos?Math.floor(pos)+1:target<pos?Math.ceil(pos)-1:pos
    const start=performance.now(),duration=1450*Math.sqrt(Math.abs(end-pos))
@@ -265,7 +265,7 @@ function assembly(i,initial=0,direction=0){
     pos=u===1?end:mix(from,end,smooth(u))
     if(u<1)turn=requestAnimationFrame(tick)
     else if(pos!==target)timer=setTimeout(advance,reduce?0:120)
-    else if(running&&pos<5)timer=setTimeout(()=>travel(pos+1,true),1250)
+    else if(running&&pos<last)timer=setTimeout(()=>travel(pos+1,true),1250)
     else running=false
     if(pos===target){busy=false;delta=0}
     paint()
@@ -276,16 +276,16 @@ function assembly(i,initial=0,direction=0){
  }
  play.onclick=()=>{
   if(running){clearTimeout(timer);cancelAnimationFrame(turn);running=false;busy=false;target=pos;paint();return}
-  if(pos===5){pos=0;travel(0,true);return}
+  if(pos===last){pos=0;travel(0,true);return}
   travel(Math.floor(pos)+1,true)
  }
  let busy=false,lastWheel=-Infinity,delta=0,touch=null
  function step(dir){
   if(busy)return
-  if((dir>0&&pos===5&&i<2)||(dir<0&&pos===0&&i>0)){
+  if((dir>0&&pos===last&&i<2)||(dir<0&&pos===0&&i>0)){
    const next=i+dir
    history.replaceState(null,'','#systems/'+next)
-   assembly(next,dir>0?0:5,dir)
+   assembly(next,dir>0?0:systemCounts[next]-1,dir)
    return
   }
   travel(dir>0?Math.floor(pos)+1:Math.ceil(pos)-1)
@@ -336,7 +336,7 @@ function narrate(moves=false){
  const local=window.archivePreview===true
  const sert=kind=>'<div class="media single"><figure class="photo">'+pic('sert-'+kind+'.png','Baghdad embassy, '+kind)+'<figcaption class="credit">Josep Lluís Sert · U.S. Embassy, Baghdad</figcaption></figure></div>'
  function sequence(i){
-  return Array.from({length:6},(_,k)=>k?'<section></section>':sceneStop(4,board('f'+i*6+'.svg',systems[i]),''))
+  return Array.from({length:systemCounts[i]},(_,k)=>k?'<section></section>':sceneStop(4,board('f'+i*6+'.svg',systems[i]),''))
  }
  const stops=[
  '<section class="initial"></section>',
@@ -364,18 +364,18 @@ function narrate(moves=false){
  root.innerHTML='<article class="story"><div class="run"><div class="pin"><div class="paper"><div class="window">'+pic('iso.svg?v=review3','Casa Americana')+'<div class="inside">'+cv(5)+'</div></div></div>'+stops.join('')+'<a class="storyNav" href="#">Home</a></div></div></article>'
  const container=$('.story'),pages=all('section'),live=$('.inside canvas'),paper=$('.paper'),iso=$('.window img')
  const starts=[0,10,28,45,68,90,101,113,126,140,155,170,184,198,
-  210,213,216,219,222,225,228,232,236,239,242,245,248,251,254,257,260,263,266,269,272,285,297,312]
+  210,213,216,219,222,225,229,233,236,239,242,245,248,251,254,257,260,263,266,279,291,306]
  const lastStop=stops.length-1
  $('.run').style.height=stops.length*100+'dvh'
- const series=[14,22,28]
- for(const [i,n] of [[14,'systems/0'],[22,'systems/1'],[28,'systems/2'],[34,'sheet/3'],[35,'sheet/7']]){
+ const series=[14,21,26]
+ for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2'],[32,'sheet/3'],[33,'sheet/7']]){
   const big=pages[i].querySelector('.big')
   big.innerHTML=link(n,big.innerHTML)
   if(n.startsWith('systems')){
    big.classList.add('technical')
    big.querySelector('a').insertAdjacentHTML('beforeend','<img class="fitted motion" alt="" hidden>')
    locateSystem(big,Number(n.slice(-1)))
-   big.insertAdjacentHTML('beforeend','<div class="timeline" role="group" aria-label="Assembly steps">'+timeline()+'</div>')
+   big.insertAdjacentHTML('beforeend','<div class="timeline" role="group" aria-label="Assembly steps">'+timeline(Number(n.slice(-1)))+'</div>')
    big.querySelectorAll('.timeline button').forEach((b,j)=>b.onclick=()=>{
     cancel()
     if(reduce)container.scrollTop=(i+j)*container.clientHeight
@@ -393,7 +393,7 @@ function narrate(moves=false){
    el.style.visibility=amount>0?'visible':'hidden'
    el.inert=amount<.5
   }
-  const start=1-wave(0,.68),end=wave(36.15,37)
+  const start=1-wave(0,.68),end=wave(34.15,35)
   const edge=start+end
   const w=container.clientWidth,h=container.clientHeight
   const pw=w+(Math.min(w,2*h*1920/3350)-w)*edge
@@ -401,27 +401,27 @@ function narrate(moves=false){
   paper.style.width=pw+'px'
   paper.style.left=(w-pw)/2+'px'
   paper.style.top=((h/2-.455*ph)*(1-edge)+(h-ph)*end)+'px'
-  const pull=wave(13,13.79)*(1-wave(34,35))
+  const pull=wave(13,13.79)*(1-wave(32,33))
   const inner=live.parentElement
   inner.style.width='100%';inner.style.left='0';inner.style.height=h+'px'
   inner.style.transform='translateY(-50%) scale('+(.8+.2*pull)+')'
   const boundary=45.5+50*h/ph*(1-2*pull)
   iso.parentElement.style.background=pull?'linear-gradient(#0a2386 '+boundary+'%,#231f20 '+boundary+'%)':'#0a2386'
   if(s>=12&&s<14)preload(0)
-  if(s>=19&&s<22)preload(1)
-  if(s>=26&&s<28)preload(2)
-  const opening=wave(.53,1),closing=wave(36,36.55)
+  if(s>=18&&s<21)preload(1)
+  if(s>=24&&s<26)preload(2)
+  const opening=wave(.53,1),closing=wave(34,34.55)
   show(iso,1-opening+closing)
   iso.style.clipPath='inset('+100*(closing?1-closing:0)+'% 0 '+100*(closing?0:opening)+'% 0)'
-  const enter=wave(4,5),column=wave(13.79,14),returning=wave(35,36)
+  const enter=wave(4,5),column=wave(13.79,14),returning=wave(33,34)
   show(live,enter-column+returning-closing)
   inner.style.clipPath='inset('+(100*(1-enter))+'% 0 '+100*closing+'% 0)'
-  if(live.style.visibility==='visible')draw(live,{progress:s>=35?s-17:s,moving})
+  if(live.style.visibility==='visible')draw(live,{progress:s>=33?s-15:s,moving})
   pages.forEach((p,i)=>{
-   const group=series.findIndex(n=>i>=n&&i<=n+5)
+   const group=series.findIndex((n,j)=>i>=n&&i<n+systemCounts[j])
    if(group>=0&&i!==series[group]){show(p,0);return}
    const incoming=i===14?column:i===1?wave(.53,1):wave(i-1,i)
-   const outgoing=group>=0?wave(i+5,i+6):i===13?wave(13,13.24):i===0?opening:wave(i,i+1)
+   const outgoing=group>=0?wave(i+systemCounts[group]-1,i+systemCounts[group]):i===13?wave(13,13.24):i===0?opening:wave(i,i+1)
    const val=incoming-outgoing
    show(p,val)
    if(val<=0)return
@@ -429,20 +429,20 @@ function narrate(moves=false){
    if(i===14&&s<14)p.style.clipPath='circle('+(column*82)+'vmax at 68% 50%)'
    if(group>=0){
     const [base,over]=p.querySelectorAll('.detail img')
-    const pos=Math.min(5,Math.max(0,s-i))
+    const pos=Math.min(systemCounts[group]-1,Math.max(0,s-i))
     systemView(base,over,group,pos)
     const track=p.querySelector('.timeline')
-    track.style.setProperty('--pos',pos*20+'%')
+    track.style.setProperty('--pos',pos*100/(systemCounts[group]-1)+'%')
     Array.from(track.children).forEach((b,j)=>b.setAttribute('aria-pressed',Math.round(pos)===j))
    }
    const photo=p.querySelector('.photo img')
    if(photo&&!reduce)photo.style.transform='scale('+(1+.05*(s-i))+')'
    const c=p.querySelector('.other canvas');if(c?.dataset.options&&!c.dataset.painted){draw(c);c.dataset.painted=1}
   })
-  if(s>=19&&s<=22){
-   for(const j of [20,21]){
+  if(s>=18&&s<=21){
+   for(const j of [19,20]){
     const img=pages[j].querySelector('.other img')
-    if(Math.abs(s-j)<1)balcony(surface(img,true),Math.min(130,(s-19)*65),true)
+    if(Math.abs(s-j)<1)balcony(surface(img,true),Math.min(130,(s-18)*65),true)
    }
   }
  }

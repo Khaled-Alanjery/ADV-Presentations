@@ -54,7 +54,7 @@ section .word{position:absolute;top:5%;height:8%;width:50%}
 section p{position:absolute;bottom:4%;width:min(73%,65ch);text-wrap:balance}
 .big{background:#0b2487}.big a{display:block;height:100%}
 section:nth-of-type(15) .big{background:#231f20}
-section:nth-of-type(36) .big{background:#0e1122}
+section:nth-of-type(34) .big{background:#0e1122}
 section:has(.big) :is(.word,p){display:none}
 .single,.photoPair{width:77%;height:53dvh;display:flex;gap:3vw;justify-content:center}
 .photo,.other{position:relative;flex:1;max-width:46vw;height:100%}
