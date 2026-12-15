@@ -421,9 +421,10 @@ function narrate(moves=false){
  const hold=.6,seek=v=>{container.scrollTop=container.clientHeight*(v>0?v+hold:0)}
  $('.run').style.height=(stops.length+hold)*100+'dvh'
  const series=[14,21,26]
- for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2'],[34,'sheet/0'],[35,'sheet/3'],[36,'sheet/5'],[37,'sheet/1'],[38,'sheet/2'],[39,'sheet/7'],[40,'renders/0'],[41,'renders/1'],[42,'renders/3'],[43,'renders/4'],[44,'renders/7']]){
+ for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2'],[34,'sheet/0'],[35,'sheet/3'],[36,'sheet/5'],[37,'sheet/1'],[38,'sheet/2'],[39,'sheet/7'],[40,'renders/0'],[41,'renders/1'],[42,'renders/3'],[43,'renders/4'],[44,'renders/7'],[45,'renders/2']]){
   const big=pages[i].querySelector('.big')
   big.innerHTML=link(n,big.innerHTML)
+  if(!n.startsWith('systems'))pages[i].style.background=big.style.background||'#0b2487'
   if(n.startsWith('systems')){
    big.classList.add('technical')
    big.querySelector('a').insertAdjacentHTML('beforeend','<img class="fitted motion" alt="" hidden>')
