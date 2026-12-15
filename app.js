@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
-const root=$('#app'),entry=root.innerHTML,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+const root=$('#app'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
 const parts=['Anc 1','West 1','West 2','Courtyard South','Courtyard West']
 const sheets=['Site Plan','West Elevation','North Elevation','Level One','Level One RCP','Level Two','Level Two RCP','Section Perspective']
 const systems=['1. Roof Joint','2. Balcony','3. Gallery']
@@ -13,84 +13,180 @@ const tabs=(items,path,i)=>items.map((x,j)=>`<a href="#${path}/${j}" ${j===i?'ar
 const compare='<label class="compare">Before <input aria-label="Before and after" type="range" min="0" max="100" value="50"> After</label>'
 const zoomTools=btn('minus','−')+btn('fit','Fit')+btn('plus','+')
 const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="art/${file}">`
-const scroll=(body='',cl='')=>`<div class="scroll ${cl}"><div class="viewport">${body}</div></div>`
+
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
 const load=src=>new Promise((yes,no)=>{const e=document.createElement('script');e.src=src;e.onload=yes;e.onerror=no;document.head.append(e)})
 let renderReady,version=0,io,timer,turn,refresh=()=>{},onkey=()=>{}
-function ready(){return renderReady??=Promise.all([load('lib/three.classic.js'),load('art/model.js')]).then(()=>load('projection.js'))}
+function ready(){return renderReady??=Promise.all([load('lib/three.classic.js'),load('art/model.js?v=1215b')]).then(()=>load('projection.js?v=1215b'))}
 function draw(c,o={}){if(!c)return;const opts=Object.assign(JSON.parse(c.dataset.options||'{}'),o);ready().then(()=>{if(c.isConnected)project(c,opts)})}
 function split(node,c){node.oninput=()=>{c.style.clipPath='inset(0 '+(100-node.value)+'% 0 0)'};node.oninput()}
-function pan(node,el,z=1,x=0,y=0){
- let down,dist=0
+let dispose=()=>{}
+function viewer(node,img,id,focus){
+ const width=1920,height=id===7?571.8324:1080
+ const preview=document.createElement('canvas')
+ preview.className='pdf';node.append(preview)
+ let page,doc,job,wait,serial=0,zoom=1,x=.5,y=.5,scale,anim,edge=0
+ const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
+ const bounds=(v,len)=>len>=1?.5:clamp(v,len/2,1-len/2)
  function update(){
-  z=Math.max(1,Math.min(12,z))
-  x=Math.max((1-z)*node.clientWidth/2,Math.min((z-1)*node.clientWidth/2,x))
-  y=Math.max((1-z)*node.clientHeight/2,Math.min((z-1)*node.clientHeight/2,y))
-  el.style.transformOrigin='center';el.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'
+  const w=node.clientWidth,h=node.clientHeight
+  scale=zoom*Math.min(w/width,h/height)
+  const a=width*scale,b=height*scale
+  x=bounds(x,w/a);y=bounds(y,h/b)
+  const left=w/2-x*a,top=h/2-y*b
+  Object.assign(img.style,{width:a+'px',height:b+'px',left:left+'px',top:top+'px'})
+  node.dataset.zoom=zoom.toFixed(2)
+  preview.hidden=true
+  clearTimeout(wait);job?.cancel();const token=++serial
+  if(!page)return
+  wait=setTimeout(async()=>{
+   const d=Math.min(devicePixelRatio||1,Math.sqrt(14000000/(w*h)))
+   preview.width=Math.ceil(w*d);preview.height=Math.ceil(h*d)
+   job=page.render({canvasContext:preview.getContext('2d'),viewport:page.getViewport({scale:scale*d}),transform:[1,0,0,1,left*d,top*d],background:'rgba(0,0,0,0)'})
+   try{await job.promise;if(serial===token)preview.hidden=false}catch(e){if(e.name!=='RenderingCancelledException')console.warn(e)}
+  },100)
  }
- node.onwheel=e=>{e.preventDefault();z*=Math.exp(-e.deltaY*.002);update()}
- node.onpointerdown=e=>{down=[e.clientX-x,e.clientY-y];dist=0}
- node.onpointermove=e=>{if(!down)return;const dx=e.clientX-down[0],dy=e.clientY-down[1];dist+=Math.abs(dx-x)+Math.abs(dy-y);if(dist>5)node.setPointerCapture(e.pointerId);x=dx;y=dy;update()}
- node.onpointerup=node.onpointercancel=()=>down=null
- node.ondblclick=()=>{z=z>1?1:2.5;update()}
- $('#plus').onclick=()=>{z*=1.35;update()};$('#minus').onclick=()=>{z/=1.35;update()};$('#fit').onclick=()=>{z=1;update()}
- update()
+ function fly(point){
+  const [cx,cy,z]=point,from=[x,y,zoom],start=performance.now()
+  cancelAnimationFrame(anim)
+  function tick(t){
+   const u=reduce?1:clamp((t-start)/950,0,1),k=u*u*(3-2*u)
+   zoom=from[2]*Math.pow(z/from[2],k);x=from[0]+(cx-from[0])*k;y=from[1]+(cy-from[1])*k
+   update();if(u<1)anim=requestAnimationFrame(tick)
+  }
+  tick(start)
+ }
+ function magnify(k,px=innerWidth/2,py=innerHeight/2){
+  cancelAnimationFrame(anim)
+  const next=clamp(zoom*k,1,32),delta=(1-zoom/next)/scale
+  x+=(px-node.clientWidth/2)*delta/width;y+=(py-node.clientHeight/2)*delta/height
+  zoom=next;update()
+ }
+ node.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*(e.ctrlKey?.009:.002)),e.clientX,e.clientY)}
+ const pointers=new Map()
+ const distance=()=>{const [a,b]=pointers.values();return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
+ function halt(){cancelAnimationFrame(edge);edge=0}
+ node.onpointerdown=e=>{halt();cancelAnimationFrame(anim);node.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e)}
+ node.onpointerup=node.onpointercancel=e=>pointers.delete(e.pointerId)
+ node.onpointerleave=halt
+ node.onpointermove=e=>{
+  halt()
+  const prev=pointers.get(e.pointerId)
+  if(prev){
+   const old=pointers.size===2?distance():0;pointers.set(e.pointerId,e)
+   if(old){const [a,b]=pointers.values();magnify(distance()/old,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2)}
+   else{x-=(e.clientX-prev.clientX)/(width*scale);y-=(e.clientY-prev.clientY)/(height*scale);update()}
+  }else if(zoom>1&&e.pointerType==='mouse'){
+   const speed=v=>Math.sign(v-.5)*Math.max(0,Math.abs(v-.5)*8-3)**2*14
+   const dx=speed(e.clientX/innerWidth),dy=speed(e.clientY/innerHeight)
+   function drift(){
+    const ox=x,oy=y
+    x+=dx/(scale*width);y+=dy/(scale*height);update()
+    if(x!==ox||y!==oy)edge=requestAnimationFrame(drift)
+   }
+   if(dx||dy)drift()
+  }
+ }
+ node.ondblclick=e=>zoom>=16?fly([.5,.5,1]):magnify(2,e.clientX,e.clientY)
+ $('#plus').onclick=()=>magnify(1.45);$('#minus').onclick=()=>magnify(1/1.45);$('#fit').onclick=()=>fly([.5,.5,1])
+ refresh=update;update()
+ if(focus){$('#locate').onclick=()=>fly(focus);if(img.complete)fly(focus);else img.onload=()=>fly(focus)}
+ dispose=()=>{halt();clearTimeout(wait);cancelAnimationFrame(anim);job?.cancel();doc?.destroy()}
+ if(location.protocol!=='file:')import('./lib/pdf.min.mjs').then(async lib=>{
+  if(!node.isConnected)return
+  lib.GlobalWorkerOptions.workerSrc='./lib/pdf.worker.min.mjs'
+  doc=lib.getDocument({url:'art/'+id+'.pdf',isEvalSupported:false})
+  page=await (await doc.promise).getPage(1)
+  if(node.isConnected)update()
+ }).catch(e=>{if(node.isConnected)console.warn(e)})
 }
 function page(html,c=''){root.innerHTML='<div class="page '+c+'">'+html+'</div>'}
 function explore(){
- const spots=[[19,49],[41,46],[61,55],[76,53],[39,57]]
- const hits=spots.map(([x,y],i)=>`<button aria-label="${parts[i]}" style="left:${x}%;top:${y}%" onclick="location.hash='part/${i}/0'"></button>`).join('')
- const body=scroll('<div class="live">'+cv(5)+cv(0)+hits+'</div>','unroll')
- page(nav(link('renders','Renders')+link('drawings','Drawings')+link('systems/0','Systems')+link('narrate','Narrate'),
- '<div class="stack left">'+btn('bones','Skeletal')+btn('default','Default')+btn('before','Pre-intervention')+btn('compare','Before and after')+'</div>'+body+'<div class="stack right">'+tabs(parts,'part')+'</div>')+'<footer>'+link('','Home')+'<div class="tools">'+zoomTools+'</div><div id="range"></div></footer>','explore')
- const [after,before]=all('canvas')
- let current='default'
- function mode(m){
-  current=m
-  all('.left button').forEach(b=>b.setAttribute('aria-pressed',b.id===m))
-  $('#range').innerHTML=m==='compare'?compare:''
-  before.style.display=['compare','before'].includes(m)?'block':'none'
-  after.style.display=m==='before'?'none':'block';before.style.clipPath=''
-  if(m!=='before')draw(after,{structure:m==='bones'})
-  if(m==='compare'||m==='before')draw(before)
-  if(m==='compare')split($('input'),before)
+ const spots=[[25,40],[46,40],[68,44],[61,51],[37,47]]
+ const hits=spots.map(([x,y],i)=>`<a aria-label="${parts[i]}" href="#part/${i}" style="left:${x}%;top:${y}%"></a>`).join('')
+ const layers=['Original','Weighted','Skeletal','Before and after','Pre-intervention']
+ page(nav(link('','Home')+link('renders','Renders')+link('drawings','Drawings')+link('systems/0','Systems')+link('narrate','Narrate'),
+ `<div class="roll"><div class="folio">${pic('scroll.svg','Southwest isometric of Casa Americana')}<div class="targets">${hits}</div></div></div>
+ <div class="pair" hidden>${cv(5)}${cv(0)}${compare}</div>`)+
+ '<footer><div class="modes">'+layers.map((x,i)=>btn('mode'+i,x)).join('')+'</div><div class="tools">'+zoomTools+'<a id="originalPDF" target="_blank" rel="noopener">PDF</a></div><div class="places">'+tabs(parts,'part')+'</div></footer>','explore')
+ const roll=$('.roll'),folio=$('.folio'),img=$('.folio img'),pair=$('.pair')
+ let z=1,selected=0
+ function focus(zoom,center=false){
+  const x=(roll.scrollLeft+roll.clientWidth/2)/folio.offsetWidth,y=(roll.scrollTop+roll.clientHeight/2)/folio.offsetHeight
+  z=Math.min(6,Math.max(1,zoom));folio.style.width=z*100+'%'
+  roll.scrollLeft=(center?.5:x)*folio.offsetWidth-roll.clientWidth/2
+  roll.scrollTop=(center?.455:y)*folio.offsetHeight-roll.clientHeight/2
  }
- all('.left button').forEach(b=>b.onclick=()=>mode(b.id))
- mode(current);refresh=()=>mode(current)
- pan($('.viewport'),$('.live'))
+ function mode(i){
+  selected=i;roll.hidden=i>=3;pair.hidden=i<3
+  all('.modes button').forEach((b,n)=>b.setAttribute('aria-pressed',i===n))
+  $('.tools').hidden=i>=3
+  if(i>=3){const [a,b]=all('.pair canvas');a.hidden=$('.pair label').hidden=i===4;if(i===3){draw(a);split($('.pair input'),b)}else b.style.clipPath='none';draw(b)}
+  else{
+   $('#originalPDF').href='art/'+[10,8,9][i]+'.pdf'
+   const file='art/'+['scroll','weighted','skeletal'][i]+'.svg'
+   if(img.getAttribute('src')!==file){img.src=file;img.onload=()=>{if(!reduce)img.animate([{opacity:.1},{opacity:1}],{duration:650})}}
+   focus(z,true)
+  }
+ }
+ all('.modes button').forEach((b,i)=>b.onclick=()=>mode(i))
+ $('#fit').onclick=()=>focus(1,true);$('#plus').onclick=()=>focus(z*1.4);$('#minus').onclick=()=>focus(z/1.4)
+ let drag
+ roll.onpointerdown=e=>{if(e.pointerType==='mouse')drag=[roll.scrollLeft+e.clientX,roll.scrollTop+e.clientY,e.clientX,e.clientY]}
+ roll.onpointermove=e=>{if(drag&&Math.hypot(e.clientX-drag[2],e.clientY-drag[3])>4){roll.setPointerCapture(e.pointerId);roll.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY)}}
+ roll.onpointerup=roll.onpointercancel=()=>drag=null
+ refresh=()=>mode(selected);mode(0)
+ onkey=k=>{if(k==='Home'||k==='End')roll.scrollTo({top:k==='Home'?0:roll.scrollHeight,behavior:reduce?'instant':'smooth'});if(k==='ArrowDown'||k==='ArrowUp')roll.scrollBy({top:roll.clientHeight*(k==='ArrowUp'?-.55:.55),behavior:'smooth'})}
 }
 function drawings(){
- page(nav(modelLink+word(9),'<div class="stage">'+cv(5,{structure:true,paper:true})+'</div>')+'<footer>'+tabs(sheets,'sheet')+'</footer>')
+ page(nav(modelLink+word(9),'<div class="stage">'+cv(5,{paper:true})+'</div>')+'<footer>'+tabs(sheets,'sheet')+'</footer>')
  const canvas=$('canvas');canvas.className='wide'
- let angle=0,start
- refresh=()=>draw(canvas,{angle})
+ let angle=0,start,zoom=1
+ refresh=()=>draw(canvas,{angle,zoom});canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(5,Math.max(.6,zoom*Math.exp(-e.deltaY*.002)));refresh()};canvas.ondblclick=()=>{angle=0;zoom=1;refresh()}
  canvas.onpointerdown=e=>{start=e.clientX;canvas.setPointerCapture(e.pointerId)}
  canvas.onpointermove=e=>{if(start==null)return;angle+=(e.clientX-start)*.008;start=e.clientX;refresh()}
  canvas.onpointerup=canvas.onpointercancel=()=>start=null
  let time=performance.now()
- function rotate(t){if(start!=null)return;const u=Math.min(1,(t-time)/1700);angle=-.8*(1-u)**2;refresh();if(u<1)turn=requestAnimationFrame(rotate)}
- ready().then(()=>{if(!canvas.isConnected)return;time=performance.now();if(reduce)refresh();else turn=requestAnimationFrame(rotate)})
+ function rotate(t){if(start!=null)return;const u=Math.min(1,(t-time)/1700);angle=-.22*(1-u)**2;refresh();if(u<1)turn=requestAnimationFrame(rotate)}
+ let leaving=false
+ all('footer a').forEach((a,i)=>a.onclick=e=>{
+  if(reduce||e.metaKey||e.ctrlKey)return
+  e.preventDefault()
+  if(leaving)return
+  leaving=true;cancelAnimationFrame(turn)
+  const begin=performance.now(),plan=i===0||i>=3&&i<7
+  const dest=plan?Math.PI/4:i===2?-Math.PI/2:0
+  const target=dest-Math.PI/4
+  const arc=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))
+  const preview=new Image();preview.src='art/'+i+'.svg';preview.className='fitted landing'
+  preview.style.background=i===0?'#8593c1':i===7?'#0e1122':'#0b2487'
+  preview.style.opacity=0;$('.area').append(preview)
+  function into(t){
+   const time=Math.min(1,(t-begin)/1350),u=time*time*(3-2*time)
+   if(time<.97)draw(canvas,{angle:angle+arc*u,top:(plan?.953:-.609)*u,zoom:zoom+(i===0?1:1.65)*u-zoom*u,moving:true,cut:i===3||i===5?36-(i===3?38.24:33.72)*u:null})
+   preview.style.opacity=Math.max(0,(time-.67)/.33)
+   if(time<1)turn=requestAnimationFrame(into)
+   else location.href=a.href
+  }
+  turn=requestAnimationFrame(into)
+ })
+ ready().then(()=>{if(!canvas.isConnected||leaving)return;time=performance.now();if(reduce)refresh();else turn=requestAnimationFrame(rotate)})
 }
 function sheet(i,part=-1,view=0){
  const names=['Section Perspective','Plan','Elevation'],isPart=part>=0
  const which=isPart?[7,3,part===3?2:1][view]:i
  const next=isPart?'part/'+part+'/'+((view+1)%3):'sheet/'+((i+1)%8)
- page(nav(modelLink+(isPart?parts[part]+' '+names.map((n,v)=>link('part/'+part+'/'+v,n)).join(''):link('drawings','Drawings')+sheets[i]),'<div class="stage">'+pic(which+'.png',sheets[which])+'</div>')+'<footer>'+zoomTools+link(next,isPart?'Next view':'Next drawing')+'</footer>')
+ page(nav(modelLink+(isPart?parts[part]+' '+names.map((n,v)=>link('part/'+part+'/'+v,n)).join(''):link('drawings','Drawings')+sheets[i]),'<div class="stage">'+pic(which+'.svg',sheets[which])+'</div>')+'<footer>'+zoomTools+(isPart?btn('locate','Locate'):'')+'<a target="_blank" rel="noopener" href="art/'+which+'.pdf">PDF</a>'+link(next,isPart?'Next view':'Next drawing')+'</footer>')
  const img=$('.stage img'),stage=$('.stage')
- if(which!==7)stage.classList.add('sheet')
+ stage.closest('.page').style.background=['#8593c1','#0b2487','#0b2487','#0b2487','#0b2487','#0b2487','#0b2487','#0e1122'][which];stage.closest('.page').classList.add('drawing');stage.classList.add('sheet');if(!which)stage.closest('.page').style.color='#0e1122'
  const points=[[[.85,.51],[.375,.22],[.278,.682]],[[.57,.48],[.46,.42],[.44,.68]],[[.27,.45],[.412,.714],[.65,.68]],[[.72,.52],[.51,.575],[.52,.69]],[[.49,.49],[.365,.477],[.53,.68]]]
- function fit(){
-  if(!isPart){pan(stage,img);return}
-  const [x,y]=points[part][view],z=[3,3.25,3.4][view],w=Math.min(stage.clientWidth,stage.clientHeight*img.naturalWidth/img.naturalHeight),h=w*img.naturalHeight/img.naturalWidth
-  pan(stage,img,z,(.5-x)*w*z,(.5-y)*h*z)
- }
- img.onload=fit;if(img.complete)fit();refresh=fit
- onkey=k=>{if(k==='ArrowRight')location.hash=next}
+ viewer(stage,img,which,isPart?[...points[part][view],[3,3.25,3.4][view]]:null)
+ onkey=k=>{if(k==='ArrowRight')location.hash=next;else if(k==='+'||k==='=')$('#plus').click();else if(k==='-')$('#minus').click();else if(k==='0')$('#fit').click()}
 }
 function assembly(i){
- page(nav(modelLink+tabs(systems,'systems',i),'<div class="system">'+pic('f'+(i*6+5)+'.svg',systems[i])+'<img class="fitted motion" alt="" hidden></div>')+'<footer>'+btn('prev','Previous')+btn('play','Explore assembly')+'<input type="range" aria-label="Assembly step" min="0" max="80" value="80"><output>6. of 6</output>'+btn('next','Next')+'</footer>')
+ page(nav(modelLink+tabs(systems,'systems',i),'<div class="system">'+pic('f'+(i*6)+'.svg',systems[i])+'<img class="fitted motion" alt="" hidden></div>')+'<footer>'+btn('prev','Previous')+btn('play','Explore assembly')+'<input type="range" aria-label="Assembly step" min="0" max="80" value="80"><output>6. of 6</output>'+btn('next','Next')+'</footer>')
  const [base,over]=all('.system img')
- let pos=80,running=false
+ let pos=0,running=false
  function paint(){
   clearTimeout(timer)
   const f=i*6+Math.floor(pos/16),k=pos%16,animated=[1,2,3,4,6,7,8,9].includes(f)
@@ -106,7 +202,7 @@ function assembly(i){
  function jump(p){running=false;pos=Math.max(0,Math.min(80,p));paint()}
  $('#play').onclick=()=>{if(pos===80)pos=0;running=!running;paint()}
  $('#prev').onclick=()=>jump(Math.ceil(pos/16)*16-16);$('#next').onclick=()=>jump(pos===80?0:Math.floor(pos/16)*16+16)
- $('input').oninput=e=>jump(+e.target.value)
+ $('input').oninput=e=>jump(+e.target.value);paint()
  onkey=k=>{if(k==='ArrowRight')$('#next').click();if(k==='ArrowLeft')$('#prev').click()}
 }
 const sources=['Mariano Garrigues legacy<br>COAM','Mariano Garrigues legacy<br>COAM','Øyvind Holmstad<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>','M a n u e l<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>','Córdoba<br>Project reference collection']
@@ -116,85 +212,102 @@ function photo(i,other){
  return other?'<div class="photoPair">'+block+'<div class="other">'+other+'</div></div>':'<div class="media single">'+block+'</div>'
 }
 const sceneStop=(h,body,caption)=>'<section>'+word(h)+body+'<p>'+caption+'</p></section>'
-const build=(n,more='')=>'<div class="movement">'+scroll(cv(n)+more)+(more?compare:'')+'</div>'
 const board=(file,alt)=>'<div class="big">'+pic(file,alt)+'</div>'
-const framed=o=>'<div class="frame"><div class="media">'+cv(5,{paper:true,...o})+'</div></div>'
-function narrate(){
+function narrate(home=false){
  const local=window.archivePreview===true
  const stops=[
- '<section class="initial">'+scroll()+'</section>',
- sceneStop(2,local?photo(0):framed({step:0}),'This is the U.S. Embassy in Madrid, finished in 1955. Beside the chancery, the Casa Americana opened a library, an exhibition room and a screening room to the city.'),
- sceneStop(2,local?photo(1):'<div class="record"><a href="https://opac.hsp.org/Record/marc-212162" target="_blank" rel="noopener">Casa Americana<br>Biblioteca Nacional, Madrid<br>1955</a><small>Historical Society of Pennsylvania</small></div>','Then the public rooms closed, and the embassy turned inward. My project, Reviving Casa Americana, gives those rooms back to Madrid.'),
- sceneStop(3,framed({step:0}),'In the 1950s, the United States built embassies as cultural diplomacy. In 1955 it commissioned Josep Lluís Sert, a Catalan architect in exile, to design its embassy in Baghdad.'),
- sceneStop(3,framed({lift:.001}),'Baghdad got folded roofs, screens and shade. Madrid got a flat-roofed slab. I want to recover the diplomatic intention behind those public rooms.'),
- ...['I keep the two west buildings and their historic façades.','The ground comes up to meet them, returning the garden and the buildings to their original levels.','The gallery stands on stone stilts over a sunken court. Its bays follow the rhythm of the chancery tower.','Stairs and bridges connect the hall, the library and the gallery.','One roof system lands on all three.'].map((text,i)=>sceneStop(4,build(i+1),text)),
- sceneStop(4,build(5,cv(0)),'The west façades keep their openings. The tower’s stone lay governs every new stone. Where I cut, I cut at a joint.'),
- sceneStop(5,framed({lift:.25}),'The stone joints continue from the wall onto the roof. The roof is the façade, folded.'),
- sceneStop(5,framed({lift:1}),'The ribs bear on beams, the beams on struts, and the struts on columns.'),
- sceneStop(5,local?photo(4,cv(5,{paper:true,under:true})):framed({under:true}),'I looked to the crossing ribs at Córdoba. Each stone panel above can be lifted out and replaced.'),
+ '<section class="initial"></section>',
+ sceneStop(2,photo(0),'This is the U.S. Embassy in Madrid, finished in 1955. Beside the chancery, the Casa Americana opened a library, an exhibition room and a screening room to the city.'),
+ sceneStop(2,photo(1),'Then the public rooms closed, and the embassy turned inward. My project, Reviving Casa Americana, gives those rooms back to Madrid.'),
+ sceneStop(3,'','In the 1950s, the United States built embassies as cultural diplomacy. In 1955 it commissioned Josep Lluís Sert, a Catalan architect in exile, to design its embassy in Baghdad.'),
+ sceneStop(3,'','Baghdad got folded roofs, screens and shade. Madrid got a flat-roofed slab. I want to recover the diplomatic intention behind those public rooms.'),
+ ...['I keep the two west buildings and their historic façades.','The ground comes up to meet them, returning the garden and the buildings to their original levels.','The gallery stands on stone stilts over a sunken court. Its bays follow the rhythm of the chancery tower.','Stairs and bridges connect the hall, the library and the gallery.','One roof system lands on all three.'].map((text,i)=>sceneStop(4,'',text)),
+ sceneStop(4,compare,'The west façades keep their openings. The tower’s stone lay governs every new stone. Where I cut, I cut at a joint.'),
+ sceneStop(5,'','The stone joints continue from the wall onto the roof. The roof is the façade, folded.'),
+ sceneStop(5,'','The ribs bear on beams, the beams on struts, and the struts on columns.'),
+ sceneStop(5,local?photo(4,cv(5,{paper:true,under:true})):'','I looked to the crossing ribs at Córdoba. Each stone panel above can be lifted out and replaced.'),
  sceneStop(6,board('f0.svg','Key the column'),'Outside, the stone reads as one continuous lay. Inside the library, the columns extend inward to become bookshelves.'),
- sceneStop(7,photo(3,pic('f8.svg','Glass pivot open')),'The glass opens at door height, like a Madrid balcony.'),
- sceneStop(8,photo(2,pic('f10.svg','Mesh and glass open')),'The steel lattice pivots with the glass. I use the celosía for shade, privacy and air.'),
- sceneStop(9,board('3.png','Level One'),'The plan shows the three buildings as one public floor.'),
- sceneStop(9,board('7.png','Section Perspective'),'The section shows the sunken court, the stilts and the roof bearing on its columns.'),
- sceneStop(10,framed({angle:-.58,zoom:1.3}),'The embassy today is a building you look at through a fence. This is a building you walk into, read in, and sit in a lecture.'),
- sceneStop(10,scroll(cv(5)),'That is the project. A public house, returned.<a class="end" href="#explore">Explore project further</a>')]
- root.innerHTML='<article class="story">'+stops.join('')+'</article><a class="storyNav" href="#explore" hidden>Explore</a>'
- const container=$('.story'),pages=all('section');pages.forEach(p=>{if(p.querySelector('.scroll')&&!p.classList.contains('initial'))p.classList.add('scrollStop')})
- split($('input'),$('.movement canvas+canvas'))
- function show(p){p.querySelectorAll('canvas').forEach(c=>draw(c))}
+ sceneStop(7,photo(3,pic('detail-f8.svg','Glass pivot open')),'The glass opens at door height, like a Madrid balcony.'),
+ sceneStop(8,photo(2,pic('detail-f10.svg','Mesh and glass open')),'The steel lattice pivots with the glass. I use the celosía for shade, privacy and air.'),
+ sceneStop(9,board('3.svg','Level One'),'The plan shows the three buildings as one public floor.'),
+ sceneStop(9,board('7.svg','Section Perspective'),'The section shows the sunken court, the stilts and the roof bearing on its columns.'),
+ sceneStop(10,'','The embassy today is a building you look at through a fence. This is a building you walk into, read in, and sit in a lecture.'),
+ sceneStop(10,'','That is the project. A public house, returned.<a class="end" href="#explore">Explore project further</a>')]
+ root.innerHTML='<article class="story"><div class="run"><div class="pin"><div class="paper"><div class="window">'+pic('iso.svg','Casa Americana')+'<div class="inside">'+cv(5)+cv(0)+'</div></div></div>'+stops.join('')+'<div class="entry">'+link('explore',word(0))+link('narrate',word(1))+'</div><a class="storyNav" href="#explore">Explore</a></div></div></article>'
+ const container=$('.story'),pages=all('section'),[live,before]=all('.inside canvas'),range=$('input'),paper=$('.paper'),iso=$('.window img'),entry=$('.entry'),back=$('.storyNav')
  const starts=[0,10,28,45,68,90,99,108,117,126,135,170,184,198,210,224,237,250,263,275,290]
- let clockStart=null,active=-1
- function stop(){clearTimeout(timer);clockStart=null}
- function play(){
-  if(clockStart===null)return
-  const elapsed=(performance.now()-clockStart)/1000
-  const i=starts.filter(t=>t<=elapsed).length-1
-  pages[i].scrollIntoView({behavior:reduce?'instant':'smooth'})
-  if(i===starts.length-1)return stop()
-  timer=setTimeout(play,Math.max(20,(starts[i+1]-elapsed)*1000+5))
+ split(range,before)
+ for(const [i,n] of [[14,'systems/0'],[17,'sheet/3'],[18,'sheet/7']]){
+  const big=pages[i].querySelector('.big')
+  big.innerHTML=link(n,big.innerHTML)
  }
- container.addEventListener('wheel',stop,{passive:true})
- container.addEventListener('touchstart',stop,{passive:true})
- function rest(){
-  const index=Math.round(container.scrollTop/container.clientHeight)
-  if(active===index||Math.abs(container.scrollTop/container.clientHeight-index)>.09)return
-  active=index
-  const section=pages[index],c=section.querySelector('canvas')
-  if(reduce)return
-  const sheet=section.querySelector('.big img')
-  if(sheet)sheet.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:720})
-  if(index===10&&clockStart!==null){
-   const input=section.querySelector('input'),start=performance.now()
-   const run=now=>{if(index!==active||clockStart===null)return;const t=Math.min(1,(now-start)/8000);input.value=95-90*t;input.oninput();if(t<1)requestAnimationFrame(run)}
-   input.onpointerdown=stop;requestAnimationFrame(run)
-  }
-  if(!c||![6,7,8,9,11,12].includes(index))return
-  ready().then(()=>{
-   const start=performance.now(),base=JSON.parse(c.dataset.options)
-   function animate(now){
-    if(!c.isConnected||active!==index)return
-    const t=Math.min(1,(now-start)/1150),k=(1-t)**3
-    draw(c,index<10?{arrive:k*(index===6?-2:3)}:{lift:base.lift*(1-k)+(index===12?.25:.001)*k})
-    if(t<1)requestAnimationFrame(animate)
-   }
-   requestAnimationFrame(animate)
+ const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
+ let cur=0,raf=0,last=0,auto=null,flight=null,cache=''
+ function paint(s,moving){
+  const wave=(a,b)=>ease((s-a)/(b-a))
+  const show=(el,x)=>{el.style.opacity=x;el.style.visibility=x?'visible':'hidden';el.inert=x<.5}
+  show(entry,home?1-wave(0,.5):0);show(back,s>.6||!home?1:0)
+  const end=wave(19,20)
+  const pull=wave(13,13.83)
+  const inner=live.parentElement
+  inner.style.width=(88+12*pull)+'%';inner.style.left=(6-6*pull)+'%';inner.style.height=pull?'100dvh':''
+  paper.style.transform='translateY('+(-45.5-(innerHeight>innerWidth*1.6?4:34)*end)+'%)'
+  iso.style.transform='scale('+(1+.15*(wave(0,1)-end))+')'
+  show(iso,1-wave(.1,.85)+end)
+  show(live,wave(2.1,2.9)-wave(13.72,14)+wave(18,19)-end)
+  show(before,wave(9.6,10)-wave(10,10.4))
+  if(live.style.visibility==='visible')draw(live,{progress:s,moving})
+  if(before.style.visibility==='visible'&&cache!==innerWidth+':'+innerHeight){draw(before);cache=innerWidth+':'+innerHeight}
+  pages.forEach((p,i)=>{
+   const val=i===14?wave(13.72,14)-wave(14,14.8):ease(1-Math.abs(i-s)*1.25)
+   show(p,val)
+   if(!val)return
+   const photo=p.querySelector('.photo img')
+   if(photo&&!reduce)photo.style.transform='scale('+(1+.05*(s-i))+')'
+   const c=p.querySelector('canvas');if(c&&!c.dataset.painted){draw(c);c.dataset.painted=1}
   })
- }
- io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)show(e.target)}),{root:container,rootMargin:'60% 0px'})
- pages.forEach(p=>io.observe(p))
- container.onscroll=()=>{$('.storyNav').hidden=container.scrollTop<innerHeight*.55;rest()}
- refresh=()=>pages.forEach(p=>{if(Math.abs(p.getBoundingClientRect().top)<innerHeight*1.4)show(p)})
- onkey=k=>{
-  if(k.toLowerCase()==='t'){
-   if(clockStart!==null)return stop()
-   clockStart=performance.now()-1000*starts[Math.round(container.scrollTop/container.clientHeight)];play();return
+  if(s>=14&&s<=17){
+   const n=Math.min(64,Math.max(0,Math.round((s-14)*32))),f=6+Math.floor(n/16),k=n%16
+   const img=pages[s<15.5?15:16].querySelector('.other img')
+   const file='art/detail-'+(k?'m'+f+'-'+k:'f'+f)+'.svg'
+   if(img.getAttribute('src')!==file)img.src=file
   }
-  stop()
-  const dir=['ArrowDown','ArrowRight','PageDown',' '].includes(k)?1:['ArrowUp','ArrowLeft','PageUp'].includes(k)?-1:0
-  if(dir)container.scrollBy({top:dir*container.clientHeight,behavior:reduce?'instant':'smooth'})
-  if(k==='Home'||k==='End')container.scrollTop=k==='Home'?0:container.scrollHeight
  }
+ function frame(t){
+  raf=0;if(!container.isConnected)return
+  const h=container.clientHeight
+  if(auto!==null){
+   const sec=(t-auto)/1000,i=starts.filter(n=>n<=sec).length-1
+   if(i>=20){auto=null;container.scrollTop=20*h}
+   else container.scrollTop=h*(i+ease((sec-starts[i+1]+3)/3))
+   if(i===10){range.value=95-90*ease((sec-starts[i])/18);range.oninput()}
+  }else if(flight){
+   const u=(t-flight.start)/1250
+   container.scrollTop=h*(flight.from+(flight.to-flight.from)*ease(u));if(u>=1)flight=null
+  }
+  const goal=Math.min(20,Math.max(0,container.scrollTop/h))
+  cur+= (goal-cur)*(reduce?1:1-Math.exp(-Math.min(80,t-last)*.011));last=t
+  const moving=Math.abs(goal-cur)>.001
+  if(!moving)cur=goal
+  paint(cur,moving)
+  if(moving||flight||auto!==null)refresh()
+ }
+ refresh=()=>{if(!raf)raf=requestAnimationFrame(frame)}
+ container.onscroll=refresh
+ function cancel(){flight=null;auto=null}
+ container.onwheel=container.onpointerdown=cancel
+ onkey=k=>{
+  if(k.toLowerCase()==='t'){auto=auto===null?performance.now()-starts[Math.round(cur)]*1000:null;flight=null;refresh();return}
+  const dir=['ArrowDown','ArrowRight','PageDown',' '].includes(k)?1:['ArrowUp','ArrowLeft','PageUp'].includes(k)?-1:0
+  const to=k==='End'?20:k==='Home'?0:Math.max(0,Math.min(20,(flight?.to??Math.round(cur))+dir))
+  if(!dir&&!['Home','End'].includes(k))return
+  cancel()
+  if(reduce||!dir)container.scrollTop=to*container.clientHeight
+  else flight={from:cur,to,start:performance.now()}
+  refresh()
+ }
+ if(home)entry.lastElementChild.onclick=e=>{e.preventDefault();history.replaceState(null,'','#narrate');onkey('ArrowDown')}
+ paint(0,false)
 }
 function renders(i){
  const views=['West','Southwest','Court','Roof','Underside']
@@ -202,6 +315,7 @@ function renders(i){
  const c=$('canvas');c.className='wide';refresh=()=>draw(c);refresh()
 }
 function route(){
+ dispose();dispose=()=>{}
  clearTimeout(timer);cancelAnimationFrame(turn);io?.disconnect()
  refresh=()=>{};onkey=()=>{};version++
  let [name,s,v]=location.hash.slice(1).split('/'),i=Number(s)||0
@@ -212,21 +326,21 @@ function route(){
  else if(name==='renders')renders(parts[i]?i:0)
  else if(name==='part')sheet(0,parts[i]?i:0,[0,1,2].includes(+v)?+v:0)
  else if(name==='sheet')sheet(sheets[i]?i:0)
- else root.innerHTML=entry
+ else narrate(true)
 }
 window.onresize=()=>refresh()
 window.onhashchange=route
-document.addEventListener('click',e=>{
- const a=e.target.closest('a[href^="#"]'),sc=$('.explore .scroll')
- if(!a||!sc||reduce||e.metaKey||e.ctrlKey)return
- e.preventDefault();sc.classList.add('exiting')
- const r=version
- setTimeout(()=>{if(version===r)location.href=a.href},470)
-})
 document.onkeydown=e=>{
  if(e.key==='Escape'){location.hash=location.hash==='#explore'?'':'explore';return}
  if(e.target.tagName==='INPUT'||e.key===' '&&e.target.tagName==='BUTTON')return
  if($('.story')&&['ArrowUp','ArrowDown','PageDown','PageUp',' '].includes(e.key))e.preventDefault()
- onkey(e.key)
+ onkey(e.shiftKey&&e.key===' '?'PageUp':e.key)
 }
 route()
+let idle
+function wake(){
+ document.body.classList.remove('idle')
+ clearTimeout(idle);idle=setTimeout(()=>document.body.classList.add('idle'),2200)
+}
+for(const event of ['pointermove','pointerdown','keydown','hashchange'])window.addEventListener(event,wake)
+wake()
