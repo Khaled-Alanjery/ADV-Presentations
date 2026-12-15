@@ -1,61 +1,94 @@
 // A single orthographic renderer for the live Scroll and all its stops.
-// Rhino coordinates are in metres. Indexed buffers use 400 units per metre.
+// Rhino coordinates are in metres. Indexed buffers use 10000 units per metre.
 const T=THREE, scene=new T.Scene(),cam=new T.OrthographicCamera(-60,60,36,-36,.1,600)
 cam.up.set(0,0,1)
 let gl
 try{gl=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})}catch{}
-const decode=(str,C)=>new C(Uint8Array.from(atob(str),v=>v.charCodeAt(0)).buffer)
-const pieces=data3d.map(([v,t,e])=>{
- const pos=new T.BufferAttribute(Float32Array.from(decode(v,Int16Array),n=>n/400),3)
- const geom=idx=>new T.BufferGeometry().setAttribute('position',pos).setIndex(new T.BufferAttribute(decode(idx,Uint32Array),1))
- const fill=new T.Mesh(geom(t),new T.MeshBasicMaterial({side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))
- const line=new T.LineSegments(geom(e),new T.LineBasicMaterial({transparent:true,depthWrite:false}))
- scene.add(fill,line)
- return {fill,line}
-})
-function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper=false,zoom=1,shift=0,arrive=0,top=0,progress:s,moving=false,cut=null}={}){
+// Indexed Rhino meshes, delta encoded at 0.1 mm precision.
+const pieces=[],details=new Map()
+async function unpack(i){
+ if(!meshBlocks[i])return
+ const raw=atob(meshBlocks[i]),bytes=new Uint8Array(raw.length)
+ for(let n=0;n<raw.length;n++)bytes[n]=raw.charCodeAt(n)
+ meshBlocks[i]=null
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+ const data=new Int32Array(await new Response(stream).arrayBuffer())
+ let start=0
+ function take(){
+  const length=data[start++],values=data.subarray(start,start+=length)
+  for(let j=1;j<length;j++)values[j]+=values[j-1]
+  return values
+ }
+ const pos=new T.BufferAttribute(Float32Array.from(take(),n=>n/10000),3)
+ function geom(){
+  const idx=take()
+  return new T.BufferGeometry().setAttribute('position',pos).setIndex(new T.BufferAttribute(new Uint32Array(idx.buffer,idx.byteOffset,idx.length),1))
+ }
+ const fill=new T.Mesh(geom(),new T.MeshBasicMaterial({side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))
+ fill.material.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 normalFace=normalize(cross(dFdx(vSitePoint),dFdy(vSitePoint)));
+   outgoingLight*=0.56+0.64*max(0.,dot(normalFace,normalize(vec3(-.45,.8,.55))));
+   #include <opaque_fragment>`)
+  shader.vertexShader='varying vec3 vSitePoint;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvSitePoint=mvPosition.xyz;')
+  shader.fragmentShader='varying vec3 vSitePoint;\n'+shader.fragmentShader
+ }
+ const line=new T.LineSegments(geom(),new T.LineBasicMaterial({transparent:true,depthWrite:false}))
+ scene.add(fill,line);pieces[i]={fill,line}
+}
+const geometryReady=Promise.all(meshBlocks.map((_,i)=>unpack(i)))
+function detail(i){
+ if(!details.has(i))details.set(i,load('art/geometry'+i+'.js').then(()=>unpack(i)))
+ return details.get(i)
+}
+function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper=false,zoom=1,shift=0,top=0,progress:s,locator=-1,moving=false,cut=null}={}){
  const ratio=canvas.clientWidth/(canvas.clientHeight||1)
  if(!ratio)return
- const w=Math.min(moving?1250:2400,Math.ceil(canvas.clientWidth*Math.max(2,devicePixelRatio)*zoom)),h=Math.round(w/ratio)
+ if(gl&&!moving&&zoom>=1&&s===undefined&&!under&&canvas.classList.contains('wide')&&!canvas.dataset.details){
+  canvas.dataset.details='loading'
+  Promise.all([16,17,18,19].map(detail)).then(()=>{canvas.dataset.details='ready';if(canvas.isConnected)refresh()})
+ }
+ const w=Math.min(moving?1150:3600,Math.ceil(canvas.clientWidth*Math.max(2,devicePixelRatio)*zoom)),h=Math.round(w/ratio)
  const story=s!==undefined
  const W=(a,b)=>{const t=Math.max(0,Math.min(1,(s-a)/(b-a)));return t*t*(3-2*t)}
- const focus=story&&s<15?W(13,13.83):0
+ const focus=story&&s<15?W(12.95,13.87):0
  if(story){
-  step=s<5.2?0:s<6.2?2:s<7.2?3:s<8.2?4:5
-  angle=s<10?-.34*(1-W(3,9)):s>17?-.58:.45*W(10,12.8)
-  lift=s<15?(.25*W(10,11)+.75*W(11,12))*(1-W(12,13)):0
+  step=s<8.2?0:5
+  angle=s<10?-.34*(1-W(3,9)):s>17?-.58:.45*W(10.5,12.8)
+  lift=s<15?(.25*W(10.5,11)+.75*W(11,12))*(1-W(12,13)):0
   top=s<15?-1.12*W(12,13):0
-  arrive=s<9?(1-W(step+3.2,step+4))*(step===2?-3:4):0
+
  }
  const roof=lift>0||under||focus>0||s===13
- const blend=story&&s<15?W(10,11):roof?1:0
+ const blend=story&&s<15?W(10.5,11):roof?1:0
  const theta=(Math.PI/4+angle)*(1-focus)+focus*.99484,tilt=(under?-.53:.615+top)*(1-focus)+.45379*focus
  const target=new T.Vector3(-7-8*blend,-10+2*blend,1+blend*(3+lift*12))
- target.lerp(new T.Vector3(-8.14841204,2.20034449,6.46975039),focus)
- const wide=Math.max(172-70*blend,(111-33*blend)*ratio)/zoom
+ target.lerp(new T.Vector3(-8.14841204,2.20034449,6.46975039),1-(1-focus)**3)
+ const wide=Math.max(172-70*blend,(111-33*blend)*ratio)/zoom*(story&&s>=18?1.23:1)
  const width=wide*Math.pow(7.14145*Math.max(1,ratio*9/16)/wide,focus)
- if(gl)gl.clippingPlanes=cut!==null?[new T.Plane(new T.Vector3(0,0,-1),cut)]:focus>.92?[new T.Plane(new T.Vector3(0,0,1),-5.55)]:[]
+ if(gl)gl.clippingPlanes=cut!==null?[new T.Plane(new T.Vector3(0,0,-1),cut)]:focus>.5?[new T.Plane(new T.Vector3(0,0,1),-(5.55-12*(1-W(13.35,13.85))))]:[]
  cam.left=-width/2+shift;cam.right=width/2+shift;cam.top=width/ratio/2;cam.bottom=-cam.top
  cam.position.copy(target).add(new T.Vector3(-Math.cos(theta)*Math.cos(tilt),-Math.sin(theta)*Math.cos(tilt),Math.sin(tilt)).multiplyScalar(240))
  cam.lookAt(target);cam.updateProjectionMatrix();cam.updateMatrixWorld()
  const bg=paper?0x231f20:0x0a2386
  pieces.forEach(({fill,line},i)=>{
-  const level=i===13||i===1?2:i===12?3:i===11?0:Math.min(i,5)
-  let visible=i===11?step<2:i===0||level<=step&&(i!==1||step>=2)
-  if(i>=14)visible=true
-  if(roof&&blend>.5)visible=(i>=5&&i<=10||i===12||i===13)
-  if(focus>.48)visible=i===13
-  if(structure)visible=[0,1,3,4,5,6,7,8,12].includes(i)
-  fill.visible=line.visible=visible
-  fill.position.z=line.position.z=(i>=5&&i<=10?(i-5)*4.4*lift:0)+(level===step&&i!==0&&i!==11&&i<14?arrive:0)
-  const old=i===0||i===11||i>=14
-  const tint=old?.11:i===2?.16:structure?.08:i===10?.3:i===9?.23:.17
-  fill.material.color.set(bg).lerp(new T.Color(paper?0xd3cca1:0x799dd4),old?.008:tint*.5)
-  line.material.color.set(paper?0xd3cca1:0xdceaff)
-  if(i===10)fill.material.color.set(paper?0x8a8469:0x617dac)
-  if(i===14||i===15)fill.material.color.set(paper?(i===14?0x454438:0x302e2a):(i===14?0x245384:0x193b92))
-  if(i===13&&focus>.4)fill.material.color.set(0xaaa98d)
-  line.material.opacity=i===14?.045:i===15?.075:old?.21:i===2?.08:i===10?.23:structure?.76:.42
+  const roofPart=i>=6&&i<=10
+  const context=i===0||i===14||i===15
+  const fine=i>=16
+  const assembly=roofPart||i===5||i===12||i===13
+  const isolate=story&&s<15&&s>=13.48
+  const visible=(!isolate||i===13)&&(assembly||blend<.85)&&
+   (!roofPart||step===5&&(!story||s>=8.2+(i-6)*.16))&&
+   (!fine||!moving&&canvas.dataset.details==='ready')
+  fill.visible=visible;line.visible=visible&&!fine
+  if(!visible)return
+  fill.position.z=line.position.z=roofPart?(i-5)*4.4*lift:0
+  const palette=paper?[0x605f55,0xb1a984,0x5a574c,0x847e6a,0x96917b,0xd9cea1,0xc7bd95,0xc7bd95,0xd6cc9c,0xb7ad87,0xe1d6ac,0,0xbab38c,0xd6cca1,0x454638,0x3d3a33,0xb4ae91,0xb4ae91,0x666454,0x9d947a]:
+  [0x264297,0x6681bd,0x2c4e9c,0x5275b9,0x607cb1,0xd6cca1,0xd6cca1,0xb6c4d9,0xb6c4d9,0x9aaadb,0xd6cca1,0,0xadbada,0xd6cca1,0x28578a,0x1b3f8c,0x809ccc,0x809ccc,0x44589b,0x8f99ae]
+  const selected=locator===0?assembly:locator===1?i===4||i===17:i===3||i===19
+  fill.material.color.set(locator<0?palette[i]:selected?0xe4d9a7:context?0x363233:0x635e54)
+  line.material.color.set(paper?0xf8efd1:0xf2f5ff)
+  line.material.opacity=locator>=0?(selected?.66:.12):(i===14?.038:i===15?.09:context?.15:i===2?.09:i===10?.34:i===13?.88:.41)
  })
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  const ctx=canvas.getContext('2d')
@@ -64,7 +97,7 @@ function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper
   if(gl.domElement.width!==w||gl.domElement.height!==h)gl.setSize(w,h,false);gl.render(scene,cam);ctx.drawImage(gl.domElement,0,0)
  }else{
   const a=new T.Vector3()
-  for(const {line} of pieces)if(line.visible){
+  for(const {line} of pieces.filter(Boolean))if(line.visible){
    const {index,attributes}=line.geometry
    ctx.beginPath();ctx.strokeStyle=paper?'#d3cca1':'#dceaff';ctx.globalAlpha=line.material.opacity*.65
    for(let j=0;j<index.count;j++){
