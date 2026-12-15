@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const root=$('#app'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
-const parts=['Anc 1','West 1','West 2','Courtyard South','Courtyard West']
+const parts=['Anc 1','West 1','West 2']
 const sheets=['Site Plan','West Elevation','North Elevation','Level One','Level One RCP','Level Two','Level Two RCP','Section Perspective']
 const systems=['1. Roof Joint','2. Balcony','3. Gallery']
 const headings=['Explore','Narrate','History','Preservation Diplomacy','','One Roof','The Column','The Balcony','The Screen','Drawings','Casa Americana','Systems','Renders']
@@ -10,18 +10,16 @@ const btn=(id,t)=>`<button id="${id}">${t}</button>`
 const nav=(a,b)=>`<nav>${a}</nav><div class="area">${b}</div>`
 const modelLink=link('explore','Back to model')
 const tabs=(items,path,i)=>items.map((x,j)=>`<a href="#${path}/${j}" ${j===i?'aria-current="page"':''}>${x}</a>`).join('')
-const compare='<label class="compare">Before <input aria-label="Before and after" type="range" min="0" max="100" value="50"> After</label>'
 const zoomTools=btn('minus','−')+btn('fit','Fit')+btn('plus','+')
-const drawingURL=file=>'art/'+file+(/^(?:[3-6]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=clean4':'')
+const drawingURL=file=>'art/'+file+(/^(?:[1-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=moves5':'')
 const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="${drawingURL(file)}">`
 
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
 const load=src=>new Promise((yes,no)=>{const e=document.createElement('script');e.src=src;e.onload=yes;e.onerror=no;document.head.append(e)})
 let renderReady,version=0,io,timer,turn,refresh=()=>{},onkey=()=>{}
-function ready(){return renderReady??=Promise.all([load('lib/three.classic.js'),load('art/model.js?v=review3')]).then(()=>load('projection.js?v=review3')).then(()=>geometryReady)}
+function ready(){return renderReady??=Promise.all([load('lib/three.classic.js'),load('art/model.js?v=review3')]).then(()=>load('art/moves.js')).then(()=>load('projection.js?v=moves5')).then(()=>geometryReady)}
 const pending=new WeakMap()
 function draw(c,o={}){if(!c)return;const opts=Object.assign(JSON.parse(c.dataset.options||'{}'),o);pending.set(c,opts);ready().then(()=>{if(c.isConnected&&pending.get(c)===opts)project(c,opts)})}
-function split(node,c){node.oninput=()=>{c.style.clipPath='inset(0 '+(100-node.value)+'% 0 0)'};node.oninput()}
 let dispose=()=>{}
 function viewer(node,img,id,focus){
  const width=1920,height=id===7?571.8324:1080
@@ -104,14 +102,14 @@ function viewer(node,img,id,focus){
 }
 function page(html,c=''){root.innerHTML='<div class="page '+c+'">'+html+'</div>'}
 function explore(){
- const spots=[[25,40],[46,40],[68,44],[61,51],[37,47]]
+ const spots=[[25,40],[46,40],[68,44]]
  const hits=spots.map(([x,y],i)=>`<a aria-label="${parts[i]}" href="#part/${i}" style="left:${x}%;top:${y}%"></a>`).join('')
- const layers=['Original','Weighted','Skeletal','Before and after','Pre-intervention']
+ const layers=['Original','Skeletal','Design Moves']
  page(nav(link('','Home')+link('renders','Renders')+link('drawings','Drawings')+link('systems/0','Systems'),
  `<div class="roll"><div class="folio">${pic('scroll.svg?v=review3','Southwest isometric of Casa Americana')}<div class="targets">${hits}</div></div></div>
- <div class="pair" hidden>${cv(5)}${cv(0)}${compare}</div>`)+
+`)+
  '<footer><div class="modes">'+layers.map((x,i)=>btn('mode'+i,x)).join('')+'</div><div class="tools">'+zoomTools+'<a id="originalPDF" target="_blank" rel="noopener">PDF</a></div><div class="places">'+tabs(parts,'part')+'</div></footer>','explore')
- const roll=$('.roll'),folio=$('.folio'),img=$('.folio img'),pair=$('.pair')
+ const roll=$('.roll'),folio=$('.folio'),img=$('.folio img')
  let z=1,selected=0
  function focus(zoom,center=false){
   const x=(roll.scrollLeft+roll.clientWidth/2)/folio.offsetWidth,y=(roll.scrollTop+roll.clientHeight/2)/folio.offsetHeight
@@ -120,13 +118,12 @@ function explore(){
   roll.scrollTop=(center?.455:y)*folio.offsetHeight-roll.clientHeight/2
  }
  function mode(i){
-  selected=i;roll.hidden=i>=3;pair.hidden=i<3
+  if(i===2){location.hash='moves';return}
+  selected=i
   all('.modes button').forEach((b,n)=>b.setAttribute('aria-pressed',i===n))
-  $('.tools').hidden=i>=3
-  if(i>=3){const [a,b]=all('.pair canvas');a.hidden=$('.pair label').hidden=i===4;if(i===3){draw(a);split($('.pair input'),b)}else b.style.clipPath='none';draw(b)}
-  else{
-   $('#originalPDF').href='art/'+[10,8,9][i]+'.pdf?v=review3'
-   const file='art/'+['scroll','weighted','skeletal'][i]+'.svg?v=review3'
+  {
+   $('#originalPDF').href='art/'+[10,9][i]+'.pdf?v=review3'
+   const file='art/'+['scroll','skeletal'][i]+'.svg?v=review3'
    if(img.getAttribute('src')!==file){img.src=file}
    focus(z)
   }
@@ -201,28 +198,50 @@ function locateSystem(host,i){
  key.onclick=toggle
  draw(model)
 }
+function timeline(){
+ return Array.from({length:6},(_,n)=>'<button aria-label="Step '+(n+1)+'">'+(n+1)+'.</button>').join('')
+}
 function assembly(i){
- page(nav(modelLink+tabs(systems,'systems',i),'<div class="system">'+pic('f'+(i*6)+'.svg',systems[i])+'<img class="fitted motion" alt="" hidden></div>')+'<footer>'+btn('prev','Previous')+btn('play','Explore assembly')+'<input type="range" aria-label="Assembly step" min="0" max="80" value="80"><output>6. of 6</output>'+btn('next','Next')+'</footer>')
- const [base,over]=all('.system img')
+ const dots=timeline()
+ page(nav(modelLink+tabs(systems,'systems',i),'<div class="system">'+pic('f'+(i*6)+'.svg',systems[i])+'<img class="fitted motion" alt="" hidden></div>')+'<footer class="steps">'+btn('prev','Previous')+btn('play','Play')+'<div class="timeline" role="group" aria-label="Assembly steps">'+dots+'</div>'+btn('next','Next')+'</footer>')
+ const [base,over]=all('.system img'),steps=all('.timeline button'),play=$('#play')
  locateSystem($('.system'),i)
- let pos=80,running=false
+ let pos=0,target=0,running=false
  function paint(){
-  clearTimeout(timer)
-  const f=i*6+Math.floor(pos/16),k=pos%16,animated=[1,2,3,4,6,7,8,9].includes(f)
-  if(base.dataset.i!=f){base.src=drawingURL('f'+f+'.svg');base.dataset.i=f}
-  over.hidden=!k
-  if(k){over.src=drawingURL((animated?'m'+f+'-'+k:'f'+(f+1))+'.svg');over.style.clipPath=animated?'none':'inset('+(100-k*6.25)+'% 0 0)'}
-  $('input').value=pos
-  if(pos===80)running=false
-  $('#play').textContent=running?'Pause':pos===80?'Explore assembly':'Play'
-  $('output').textContent=(Math.floor(pos/16)+1)+'. of 6'
-  if(running)timer=setTimeout(()=>{pos=reduce?Math.min(80,(Math.floor(pos/16)+1)*16):pos+1;paint()},k?86:1650)
+  animateSystem(base,over,i,pos)
+  $('.timeline').style.setProperty('--pos',pos*20+'%')
+  steps.forEach((b,n)=>b.setAttribute('aria-pressed',Math.round(pos)===n))
+  play.textContent=running?'Pause':pos===5?'Replay':'Play'
  }
- function jump(p){running=false;pos=Math.max(0,Math.min(80,p));paint()}
- $('#play').onclick=()=>{if(pos===80)pos=0;running=!running;paint()}
- $('#prev').onclick=()=>jump(Math.ceil(pos/16)*16-16);$('#next').onclick=()=>jump(pos===80?0:Math.floor(pos/16)*16+16)
- $('input').oninput=e=>jump(+e.target.value);paint()
- onkey=k=>{if(k==='ArrowRight')$('#next').click();if(k==='ArrowLeft')$('#prev').click()}
+ function travel(to,auto=false){
+  clearTimeout(timer);cancelAnimationFrame(turn)
+  running=auto;target=Math.min(5,Math.max(0,to))
+  function advance(){
+   const from=pos,end=target>pos?Math.floor(pos)+1:target<pos?Math.ceil(pos)-1:pos
+   const start=performance.now(),duration=1450*Math.sqrt(Math.abs(end-pos))
+   function tick(t){
+    const u=reduce||!duration?1:Math.min(1,Math.max(0,(t-start)/duration))
+    pos=u===1?end:mix(from,end,smooth(u))
+    if(u<1)turn=requestAnimationFrame(tick)
+    else if(pos!==target)timer=setTimeout(advance,reduce?0:120)
+    else if(running&&pos<5)timer=setTimeout(()=>travel(pos+1,true),1250)
+    else running=false
+    paint()
+   }
+   tick(start)
+  }
+  advance()
+ }
+ play.onclick=()=>{
+  if(running){clearTimeout(timer);cancelAnimationFrame(turn);running=false;target=pos;paint();return}
+  if(pos===5){pos=0;travel(0,true);return}
+  travel(Math.floor(pos)+1,true)
+ }
+ $('#prev').onclick=()=>travel(Math.ceil(target)-1)
+ $('#next').onclick=()=>travel(Math.floor(target)+1)
+ steps.forEach((b,n)=>b.onclick=()=>travel(n))
+ onkey=k=>{if(k==='ArrowRight')$('#next').click();if(k==='ArrowLeft')$('#prev').click();if(k===' ')play.click()}
+ paint()
 }
 const sources=['Mariano Garrigues legacy<br>COAM','Mariano Garrigues legacy<br>COAM','Øyvind Holmstad<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>','M a n u e l<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>','Córdoba<br>Project reference collection']
 const descriptions=['Chancery entrance court and seal','Chancery tower façade','Alhambra celosía','Madrid balconies','The crossing ribs at Córdoba']
@@ -232,54 +251,68 @@ function photo(i,other){
 }
 const sceneStop=(h,body,caption)=>'<section>'+(h===4?'':word(h))+body+'<p>'+caption+'</p></section>'
 const board=(file,alt)=>'<div class="big">'+pic(file,alt)+'</div>'
-function narrate(){
+function narrate(moves=false){
  const local=window.archivePreview===true
  const sert=kind=>'<div class="media single"><figure class="photo">'+pic('sert-'+kind+'.png','Baghdad embassy, '+kind)+'<figcaption class="credit">Josep Lluís Sert · U.S. Embassy, Baghdad</figcaption></figure></div>'
+ function sequence(i){
+  return Array.from({length:6},(_,k)=>k?'<section></section>':sceneStop(4,board('f'+i*6+'.svg',systems[i]),''))
+ }
  const stops=[
  '<section class="initial"></section>',
  sceneStop(2,photo(0),'This is the U.S. Embassy in Madrid, finished in 1955. Beside the chancery, the Casa Americana opened a library, an exhibition room and a screening room to the city.'),
  sceneStop(2,photo(1),'Then the public rooms closed, and the embassy turned inward. My project, Reviving Casa Americana, gives those rooms back to Madrid.'),
  sceneStop(3,sert('drawing'),'In the 1950s, the United States built embassies as cultural diplomacy. In 1955 it commissioned Josep Lluís Sert, a Catalan architect in exile, to design its embassy in Baghdad.'),
  sceneStop(3,sert('photo'),'Baghdad got folded roofs, screens and shade. Madrid got a flat-roofed slab. I want to recover the diplomatic intention behind those public rooms.'),
- ...['I keep the two west buildings and their historic façades.','The historic garden and the west buildings keep their original levels.','The gallery stands on stone stilts over a sunken court. Its bays follow the rhythm of the chancery tower.','Stairs and bridges connect the hall, the library and the gallery.','One roof system lands on all three.'].map((text,i)=>sceneStop(4,'',text)),
- sceneStop(4,compare,'The west façades keep their openings. The tower’s stone lay governs every new stone. Where I cut, I cut at a joint.'),
+ ...['I keep the two west buildings and their historic façades.',
+ 'Two cuts through the west buildings mark where the new work meets the old.',
+ 'The ancillary stands on stone stilts. Glass closes the two cuts.',
+ 'The historic garden and the west buildings keep their original levels. The ground opens into a sunken court.',
+ 'Stairs and bridges connect the hall, the library and the gallery.',
+ 'One folded roof system lands on all three buildings.'].map(text=>sceneStop(4,'',text)),
  sceneStop(5,'','The stone joints continue from the wall onto the roof. The roof is the façade, folded.'),
  sceneStop(5,'','The ribs bear on beams, the beams on struts, and the struts on columns.'),
  sceneStop(5,local?photo(4,cv(5,{paper:true,under:true})):'','I looked to the crossing ribs at Córdoba. Each stone panel above can be lifted out and replaced.'),
- sceneStop(6,board('f0.svg','Key the column'),'Outside, the stone reads as one continuous lay. Inside the library, the columns extend inward to become bookshelves.'),
- sceneStop(6,board('f5.svg','Roof joint in the west loggia'),''),
+ ...sequence(0),
  sceneStop(7,photo(3,pic('detail-f8.svg','Glass pivot open')),'The glass opens at door height, like a Madrid balcony.'),
  sceneStop(8,photo(2,pic('detail-f10.svg','Mesh and glass open')),'The steel lattice pivots with the glass. I use the celosía for shade, privacy and air.'),
- sceneStop(8,board('f11.svg','Balcony in the west façade'),''),
- sceneStop(11,board('f17.svg','Gallery rail network in the ancillary building'),''),
+ ...sequence(1),...sequence(2),
  sceneStop(9,board('3.svg','Level One'),'The plan shows the three buildings as one public floor.'),
  sceneStop(9,board('7.svg','Section Perspective'),'The section shows the sunken court, the stilts and the roof bearing on its columns.'),
  sceneStop(10,'','The embassy today is a building you look at through a fence. This is a building you walk into, read in, and sit in a lecture.'),
  sceneStop(10,'','That is the project. A public house, returned.<a class="end" href="#explore">Explore project further</a>')]
- root.innerHTML='<article class="story"><div class="run"><div class="pin"><div class="paper"><div class="window">'+pic('iso.svg?v=review3','Casa Americana')+'<div class="inside">'+cv(5)+cv(0)+'</div></div></div>'+stops.join('')+'<a class="storyNav" href="#">Home</a></div></div></article>'
- const container=$('.story'),pages=all('section'),[live,before]=all('.inside canvas'),range=$('input'),paper=$('.paper'),iso=$('.window img')
- const starts=[0,10,28,45,68,90,99,108,117,126,135,170,184,198,210,218,224,233,240,245,250,263,275,290]
+ root.innerHTML='<article class="story"><div class="run"><div class="pin"><div class="paper"><div class="window">'+pic('iso.svg?v=review3','Casa Americana')+'<div class="inside">'+cv(5)+'</div></div></div>'+stops.join('')+'<a class="storyNav" href="#">Home</a></div></div></article>'
+ const container=$('.story'),pages=all('section'),live=$('.inside canvas'),paper=$('.paper'),iso=$('.window img')
+ const starts=[0,10,28,45,68,90,101,113,126,140,155,170,184,198,
+  210,213,216,219,222,225,228,232,236,239,242,245,248,251,254,257,260,263,266,269,272,285,297,312]
  const lastStop=stops.length-1
  $('.run').style.height=stops.length*100+'dvh'
- split(range,before)
- for(const [i,n] of [[14,'systems/0'],[15,'systems/0'],[18,'systems/1'],[19,'systems/2'],[20,'sheet/3'],[21,'sheet/7']]){
+ const series=[14,22,28]
+ for(const [i,n] of [[14,'systems/0'],[22,'systems/1'],[28,'systems/2'],[34,'sheet/3'],[35,'sheet/7']]){
   const big=pages[i].querySelector('.big')
   big.innerHTML=link(n,big.innerHTML)
   if(n.startsWith('systems')){
    big.classList.add('technical')
+   big.querySelector('a').insertAdjacentHTML('beforeend','<img class="fitted motion" alt="" hidden>')
    locateSystem(big,Number(n.slice(-1)))
+   big.insertAdjacentHTML('beforeend','<div class="timeline" role="group" aria-label="Assembly steps">'+timeline()+'</div>')
+   big.querySelectorAll('.timeline button').forEach((b,j)=>b.onclick=()=>{
+    cancel()
+    if(reduce)container.scrollTop=(i+j)*container.clientHeight
+    else flight={from:cur,to:i+j,start:performance.now(),duration:1450*Math.max(1,Math.abs(i+j-cur))}
+    refresh()
+   })
   }
  }
  const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
  let lastPaint,lastMotion
- let cur=0,raf=0,last=0,auto=null,flight=null,cache=''
+ let cur=0,raf=0,last=0,auto=null,flight=null
  function paint(s,moving){
   const wave=(a,b)=>ease((s-a)/(b-a))
   function show(el,amount){
    el.style.visibility=amount>0?'visible':'hidden'
    el.inert=amount<.5
   }
-  const start=1-wave(0,.68),end=wave(22.15,23)
+  const start=1-wave(0,.68),end=wave(36.15,37)
   const edge=start+end
   const w=container.clientWidth,h=container.clientHeight
   const pw=w+(Math.min(w,2*h*1920/3350)-w)*edge
@@ -287,37 +320,49 @@ function narrate(){
   paper.style.width=pw+'px'
   paper.style.left=(w-pw)/2+'px'
   paper.style.top=((h/2-.455*ph)*(1-edge)+(h-ph)*end)+'px'
-  const pull=wave(12.95,13.87)*(1-wave(20,21))
+  const pull=wave(13,13.79)*(1-wave(34,35))
   const inner=live.parentElement
-  inner.style.width=(88+12*pull)+'%';inner.style.left=(6-6*pull)+'%';inner.style.height=(Math.min(innerHeight*.80,innerWidth*.80)*(1-pull)+innerHeight*pull)+'px'
-  $('.window').style.backgroundColor=pull>.72?'#231f20':''
-  const opening=wave(.53,1),closing=wave(22,22.55)
+  inner.style.width='100%';inner.style.left='0';inner.style.height=h+'px'
+  inner.style.transform='translateY(-50%) scale('+(.8+.2*pull)+')'
+  const boundary=45.5+50*h/ph*(1-2*pull)
+  iso.parentElement.style.background=pull?'linear-gradient(#0a2386 '+boundary+'%,#231f20 '+boundary+'%)':'#0a2386'
+  if(s>=12&&s<14)preload(0)
+  if(s>=19&&s<22)preload(1)
+  if(s>=26&&s<28)preload(2)
+  const opening=wave(.53,1),closing=wave(36,36.55)
   show(iso,1-opening+closing)
   iso.style.clipPath='inset('+100*(closing?1-closing:0)+'% 0 '+100*(closing?0:opening)+'% 0)'
-  const enter=wave(4,5),column=wave(13.68,14),returning=wave(21,22)
+  const enter=wave(4,5),column=wave(13.79,14),returning=wave(35,36)
   show(live,enter-column+returning-closing)
   inner.style.clipPath='inset('+(100*(1-enter))+'% 0 '+100*closing+'% 0)'
-  show(before,s>9.5&&s<10.5?1:0)
-  const cutoff=s<10?wave(9.5,10):1-wave(10,10.5)
-  before.style.clipPath='inset(0 '+(100-range.value)+'% '+(100*(1-cutoff))+'% 0)'
-  if(live.style.visibility==='visible')draw(live,{progress:s>=21?s-3:s,moving})
-  if(before.style.visibility==='visible'&&cache!==innerWidth+':'+innerHeight+moving){draw(before,{moving});cache=innerWidth+':'+innerHeight+moving}
+  if(live.style.visibility==='visible')draw(live,{progress:s>=35?s-17:s,moving})
   pages.forEach((p,i)=>{
+   const group=series.findIndex(n=>i>=n&&i<=n+5)
+   if(group>=0&&i!==series[group]){show(p,0);return}
    const incoming=i===14?column:i===1?wave(.53,1):wave(i-1,i)
-   const outgoing=i===13?column:i===0?opening:wave(i,i+1)
+   const outgoing=group>=0?wave(i+5,i+6):i===13?wave(13,13.24):i===0?opening:wave(i,i+1)
    const val=incoming-outgoing
    show(p,val)
    if(val<=0)return
    p.style.clipPath='inset('+(100*(1-incoming))+'% 0 '+(100*outgoing)+'% 0)'
+   if(i===14&&s<14)p.style.clipPath='circle('+(column*76)+'vmax at 48.65% 50.62%)'
+   if(group>=0){
+    const [base,over]=p.querySelectorAll('.big img')
+    const pos=Math.min(5,Math.max(0,s-i))
+    animateSystem(base,over,group,pos)
+    const track=p.querySelector('.timeline')
+    track.style.setProperty('--pos',pos*20+'%')
+    Array.from(track.children).forEach((b,j)=>b.setAttribute('aria-pressed',Math.round(pos)===j))
+   }
    const photo=p.querySelector('.photo img')
    if(photo&&!reduce)photo.style.transform='scale('+(1+.05*(s-i))+')'
-   const c=p.querySelector('.other canvas');if(c&&!c.dataset.painted){draw(c);c.dataset.painted=1}
+   const c=p.querySelector('.other canvas');if(c?.dataset.options&&!c.dataset.painted){draw(c);c.dataset.painted=1}
   })
-  if(s>=15&&s<=18){
-   const n=Math.min(64,Math.max(0,Math.round((s-15)*32))),f=6+Math.floor(n/16),k=n%16
-   const img=pages[s<16.5?16:17].querySelector('.other img')
-   const file=drawingURL('detail-'+(k?'m'+f+'-'+k:'f'+f)+'.svg')
-   if(img.getAttribute('src')!==file)img.src=file
+  if(s>=19&&s<=22){
+   for(const j of [20,21]){
+    const img=pages[j].querySelector('.other img')
+    if(Math.abs(s-j)<1)balcony(surface(img,true),Math.min(130,(s-19)*65),true)
+   }
   }
  }
  function frame(t){
@@ -326,8 +371,10 @@ function narrate(){
   if(auto!==null){
    const sec=(t-auto)/1000,i=starts.filter(n=>n<=sec).length-1
    if(i>=lastStop){auto=null;container.scrollTop=lastStop*h}
-   else container.scrollTop=h*(i+ease((sec-starts[i+1]+3)/3))
-   if(i===10){range.value=95-90*ease((sec-starts[i])/18);range.oninput()}
+   else{
+    const duration=Math.min(3,(starts[i+1]-starts[i])*.58)
+    container.scrollTop=h*(i+ease((sec-starts[i+1]+duration)/duration))
+   }
   }else if(flight){
    const u=(t-flight.start)/flight.duration
    container.scrollTop=h*(flight.from+(flight.to-flight.from)*ease(u));if(u>=1)flight=null
@@ -357,10 +404,11 @@ function narrate(){
   if(!dir&&!['Home','End'].includes(k))return
   cancel()
   if(reduce||!dir)container.scrollTop=to*container.clientHeight
-  else flight={from:cur,to,start:performance.now(),duration:Math.min(cur,to)>=12&&Math.min(cur,to)<14?2400:1250}
+  else flight={from:cur,to,start:performance.now(),duration:Math.min(cur,to)>=12&&Math.min(cur,to)<14?3200:Math.min(cur,to)>=5&&Math.min(cur,to)<13?1900:1350}
   refresh()
  }
- paint(0,false);ready()
+ if(moves){cur=5;container.scrollTop=5*container.clientHeight;$('.storyNav').href='#explore';$('.storyNav').textContent='Back to model'}
+ paint(cur,false);ready()
 }
 function renders(i){
  const views=['West','Southwest','Court','Roof','Underside']
@@ -372,12 +420,13 @@ function route(){
  clearTimeout(timer);cancelAnimationFrame(turn);io?.disconnect()
  refresh=()=>{};onkey=()=>{};version++
  let [name,s,v]=location.hash.slice(1).split('/'),i=Number(s)||0
- if(name==='narrate')narrate()
+ if(name==='narrate'||name==='moves')narrate(name==='moves')
  else if(name==='explore')explore()
  else if(name==='drawings')drawings()
  else if(name==='systems')assembly(systems[i]?i:0)
- else if(name==='renders')renders(parts[i]?i:0)
- else if(name==='part')sheet(0,parts[i]?i:0,[0,1,2].includes(+v)?+v:0)
+ else if(name==='renders')renders(i>=0&&i<5?i:0)
+ else if(name==='part'&&parts[i])sheet(0,i,[0,1,2].includes(+v)?+v:0)
+ else if(name==='part')explore()
  else if(name==='sheet')sheet(sheets[i]?i:0)
  else root.innerHTML='<div class="choice">'+link('explore',word(0))+link('narrate',word(1))+'</div>'
 }
