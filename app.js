@@ -1,5 +1,5 @@
-const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
-const root=$('#app'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+const root=document.querySelector('#app'),$=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)]
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
 const parts=['Anc 1','West 1','West 2']
 const sheets=['Site Plan','West Elevation','North Elevation','Level One','Level One RCP','Level Two','Level Two RCP','Section Perspective']
 const systems=['1. Roof Joint','2. Balcony','3. Gallery']
@@ -11,12 +11,12 @@ const nav=(a,b)=>`<nav>${a}</nav><div class="area">${b}</div>`
 const modelLink=link('explore','Back to model')
 const tabs=(items,path,i)=>items.map((x,j)=>`<a href="#${path}/${j}" ${j===i?'aria-current="page"':''}>${x}</a>`).join('')
 const zoomTools=btn('minus','−')+btn('fit','Fit')+btn('plus','+')
-const drawingURL=file=>'art/'+file+(/^(?:[1-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=steps16':'')
+const drawingURL=file=>'art/'+file+(/^(?:[0-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=figures1':'')
 const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="${drawingURL(file)}">`
 
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
 const load=src=>new Promise((yes,no)=>{const e=document.createElement('script');e.src=src;e.onload=yes;e.onerror=no;document.head.append(e)})
-let renderReady,version=0,io,timer,turn,refresh=()=>{},onkey=()=>{}
+let renderReady,timer,turn,refresh=()=>{},onkey=()=>{}
 function ready(){return renderReady??=Promise.all([load('art/model.js?v=review3')]).then(()=>load('art/moves.js')).then(()=>load('projection.js?v=garden2')).then(()=>geometryReady)}
 const pending=new WeakMap()
 function draw(c,o={}){if(!c)return;const opts=Object.assign(JSON.parse(c.dataset.options||'{}'),o);pending.set(c,opts);ready().then(()=>{if(c.isConnected&&pending.get(c)===opts)project(c,opts)})}
@@ -100,20 +100,37 @@ function viewer(node,img,id,focus){
   if(node.isConnected)update()
  }).catch(e=>{if(node.isConnected)console.warn(e)})
 }
-function page(html,c=''){root.innerHTML='<div class="page '+c+'">'+html+'</div>'}
+// Every page change leaves through a short transition. The Scroll rolls shut; other pages fade.
+function leave(old){
+ if(!old||reduce||old.classList.contains('story'))return
+ old.classList.add('prior');old.inert=true
+ old.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'))
+ document.body.append(old)
+ const rolled=old.classList.contains('explore')
+ const frames=rolled?[{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(50% 0 50% 0)'}]:[{opacity:1},{opacity:0}]
+ old.animate(frames,{duration:rolled?520:380,easing:'cubic-bezier(.65,0,.35,1)'}).onfinish=()=>old.remove()
+}
+function page(html,c='',keep=false){
+ const old=keep?null:root.firstElementChild
+ root.innerHTML='<div class="page '+c+'">'+html+'</div>'
+ leave(old)
+}
 function explore(){
  const spots=[[25,40],[46,40],[68,44]]
  const hits=spots.map(([x,y],i)=>`<a aria-label="${parts[i]}" href="#part/${i}" style="left:${x}%;top:${y}%"></a>`).join('')
- const layers=['Original','Skeletal','Design Moves']
- page(nav(link('','Home')+link('renders','Renders')+link('drawings','Drawings')+link('systems/0','Systems'),
+ const layers=['Default','Skeletal','Design Moves']
+ page(nav(link('','Home')+link('renders','Renders')+link('drawings','Drawings')+link('systems/0','Systems')+link('narrate','Narrate'),
  `<div class="roll"><div class="folio">${pic('scroll.svg?v=review3','Southwest isometric of Casa Americana')}<div class="targets">${hits}</div></div></div>
 `)+
  '<footer><div class="modes">'+layers.map((x,i)=>btn('mode'+i,x)).join('')+'</div><div class="tools">'+zoomTools+'<a id="originalPDF" target="_blank" rel="noopener">PDF</a></div><div class="places">'+tabs(parts,'part')+'</div></footer>','explore')
- const roll=$('.roll'),folio=$('.folio'),img=$('.folio img')
- let z=1,selected=0
+ const roll=$('.roll'),folio=$('.folio')
+ let img=$('.folio img'),selected=0,gliding
+ // The whole Scroll fits the screen at the smallest zoom.
+ const fit=()=>Math.min(1,roll.clientHeight*1920/(3350*roll.clientWidth))
+ let z=fit()
  function focus(zoom,center=false){
   const x=(roll.scrollLeft+roll.clientWidth/2)/folio.offsetWidth,y=(roll.scrollTop+roll.clientHeight/2)/folio.offsetHeight
-  z=Math.min(6,Math.max(1,zoom));folio.style.width=z*100+'%'
+  z=Math.min(6,Math.max(fit(),zoom));folio.style.width=z*100+'%'
   roll.scrollLeft=(center?.5:x)*folio.offsetWidth-roll.clientWidth/2
   roll.scrollTop=(center?.455:y)*folio.offsetHeight-roll.clientHeight/2
  }
@@ -123,18 +140,42 @@ function explore(){
   all('.modes button').forEach((b,n)=>b.setAttribute('aria-pressed',i===n))
   {
    $('#originalPDF').href='art/'+[10,9][i]+'.pdf?v=review3'
-   const file='art/'+['scroll','skeletal'][i]+'.svg?v=review3'
-   if(img.getAttribute('src')!==file){img.src=file}
+   swap('art/'+['scroll','skeletal'][i]+'.svg?v=review3')
    focus(z)
   }
  }
+ // One drawing fades into the next instead of cutting.
+ function swap(file){
+  if(img.getAttribute('src')===file)return
+  const prev=img,next=img.cloneNode()
+  next.src=file;next.style.opacity=0;prev.after(next);img=next
+  const show=()=>{
+   next.style.opacity=''
+   if(reduce||!prev.isConnected){prev.remove();return}
+   next.animate([{opacity:0},{opacity:1}],{duration:450,easing:'ease'}).onfinish=()=>prev.remove()
+  }
+  next.decode().then(show,show)
+ }
+ function glide(to,center=false){
+  cancelAnimationFrame(gliding)
+  const from=z,start=performance.now();to=Math.min(6,Math.max(fit(),to))
+  function tick(t){
+   const u=reduce?1:Math.min(1,(t-start)/420),k=u*u*(3-2*u)
+   focus(from*Math.pow(to/from,k),center&&u===1)
+   if(u<1)gliding=requestAnimationFrame(tick)
+  }
+  tick(start)
+ }
  all('.modes button').forEach((b,i)=>b.onclick=()=>mode(i))
- $('#fit').onclick=()=>focus(1,true);$('#plus').onclick=()=>focus(z*1.4);$('#minus').onclick=()=>focus(z/1.4)
+ $('#fit').onclick=()=>glide(fit(),true);$('#plus').onclick=()=>glide(z*1.4);$('#minus').onclick=()=>glide(z/1.4)
  let drag
  roll.onpointerdown=e=>{if(e.pointerType==='mouse')drag=[roll.scrollLeft+e.clientX,roll.scrollTop+e.clientY,e.clientX,e.clientY]}
  roll.onpointermove=e=>{if(drag&&Math.hypot(e.clientX-drag[2],e.clientY-drag[3])>4){roll.setPointerCapture(e.pointerId);roll.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY)}}
  roll.onpointerup=roll.onpointercancel=()=>drag=null
  refresh=()=>mode(selected);mode(0);roll.scrollTop=0
+ // The Scroll unrolls from its middle on arrival.
+ if(!reduce)folio.animate([{clipPath:'inset(50% 0 50% 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:760,easing:'cubic-bezier(.65,0,.35,1)'})
+ dispose=()=>cancelAnimationFrame(gliding)
  onkey=k=>{if(k==='Home'||k==='End')roll.scrollTo({top:k==='Home'?0:roll.scrollHeight,behavior:reduce?'instant':'smooth'});if(k==='ArrowDown'||k==='ArrowUp')roll.scrollBy({top:roll.clientHeight*(k==='ArrowUp'?-.55:.55),behavior:'smooth'})}
 }
 let openFraction=0
@@ -244,7 +285,7 @@ function assembly(i,initial=0,direction=0){
  clearTimeout(timer);cancelAnimationFrame(turn)
  const old=direction?$('.page'):null
  const dots=timeline(i),last=systemCounts[i]-1
- page(nav(modelLink+tabs(systems,'systems',i),'<div class="system">'+pic('f'+(i*6)+'.svg',systems[i])+'<img class="fitted motion" alt="" hidden></div>')+'<footer class="steps">'+btn('prev','Previous')+btn('play','Play')+'<div class="timeline" role="group" aria-label="Assembly steps">'+dots+'</div>'+btn('next','Next')+'</footer>')
+ page(nav(modelLink+tabs(systems,'systems',i),'<div class="system">'+pic('f'+(i*6)+'.svg',systems[i])+'<img class="fitted motion" alt="" hidden></div>')+'<footer class="steps">'+btn('prev','Previous')+btn('play','Play')+'<div class="timeline" role="group" aria-label="Assembly steps">'+dots+'</div>'+btn('next','Next')+'</footer>','',!!old)
  const [base,over]=locateSystem($('.system'),i),steps=all('.timeline button'),play=$('#play')
  let pos=initial,target=initial,running=false
  function paint(){
@@ -324,49 +365,50 @@ function assembly(i,initial=0,direction=0){
   anim.onfinish=()=>{old.remove();busy=false}
  }
 }
-const sources=['Mariano Garrigues legacy<br>COAM','Mariano Garrigues legacy<br>COAM','Øyvind Holmstad<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>','M a n u e l<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>','Córdoba<br>Project reference collection']
+const sources=['Mariano Garrigues legacy<br>COAM','Mariano Garrigues legacy<br>COAM','Øyvind Holmstad<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>','M a n u e l<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>','Mosque-Cathedral of Córdoba']
 const descriptions=['Chancery entrance court and seal','Chancery tower façade','Alhambra celosía','Madrid balconies','The crossing ribs at Córdoba']
 function photo(i,other){
  const block=`<figure class="photo">${pic('p'+i+'.jpg',descriptions[i])}<figcaption class="credit">${sources[i]}</figcaption></figure>`
  return other?'<div class="photoPair">'+block+'<div class="other">'+other+'</div></div>':'<div class="media single">'+block+'</div>'
 }
 const sceneStop=(h,body,caption)=>'<section>'+(h===4?'':word(h))+body+'<p>'+caption+'</p></section>'
-const board=(file,alt)=>'<div class="big">'+pic(file,alt)+'</div>'
+const board=(file,alt,tone='')=>'<div class="big"'+(tone?' style="background:'+tone+'"':'')+'>'+pic(file,alt)+'</div>'
 function narrate(moves=false){
- const local=window.archivePreview===true
  const sert=kind=>'<div class="media single"><figure class="photo">'+pic('sert-'+kind+'.png','Baghdad embassy, '+kind)+'<figcaption class="credit">Josep Lluís Sert · U.S. Embassy, Baghdad</figcaption></figure></div>'
  function sequence(i){
-  return Array.from({length:systemCounts[i]},(_,k)=>k?'<section></section>':sceneStop(4,board('f'+i*6+'.svg',systems[i]),''))
+  return Array.from({length:systemCounts[i]},(_,k)=>k?'<section></section>':sceneStop(4,board('f'+i*6+'.svg',systems[i]),i?'':'Three systems carry the project. The keyed column: one 400 by 400 column across all three buildings. Outside, the stone reads as one continuous lay. Inside, the column shows itself. In the library the columns extend inward and become the bookshelves.'))
  }
  const stops=[
  '<section class="initial"></section>',
- sceneStop(2,photo(0),'This is the U.S. Embassy in Madrid, finished in 1955. Beside the chancery, the Casa Americana opened a library, an exhibition room and a screening room to the city.'),
- sceneStop(2,photo(1),'Then the public rooms closed, and the embassy turned inward. My project, Reviving Casa Americana, gives those rooms back to Madrid.'),
- sceneStop(3,sert('drawing'),'In the 1950s, the United States built embassies as cultural diplomacy. In 1955 it commissioned Josep Lluís Sert, a Catalan architect in exile, to design its embassy in Baghdad.'),
- sceneStop(3,sert('photo'),'Baghdad got folded roofs, screens and shade. Madrid got a flat-roofed slab. I want to recover the diplomatic intention behind those public rooms.'),
- ...['I keep the two west buildings and their historic façades.',
- 'Two cuts through the west buildings mark where the new work meets the old.',
- 'The ancillary stands on stone stilts. Glass closes the two cuts.',
- 'The historic garden and the west buildings keep their original levels. The ground opens into a sunken court.',
- 'Stairs and bridges connect the hall, the library and the gallery.',
- 'One folded roof system lands on all three buildings.'].map(text=>sceneStop(4,'',text)),
- sceneStop(5,'','The stone joints continue from the wall onto the roof. The roof is the façade, folded.'),
- sceneStop(5,'','The ribs bear on beams, the beams on struts, and the struts on columns.'),
- sceneStop(5,local?photo(4,cv(5,{paper:true,under:true})):'','I looked to the crossing ribs at Córdoba. Each stone panel above can be lifted out and replaced.'),
+ sceneStop(2,photo(0),'This is the U.S. Embassy in Madrid, finished in 1955. Beside the chancery, the embassy once ran the Casa Americana: a library, an exhibition room and a screening room, open to the city.'),
+ sceneStop(2,photo(1),'Then the public rooms closed, and the embassy turned inward. My project, Reviving Casa Americana, gives those rooms back to Madrid, with a name, a date and an archive behind them.'),
+ sceneStop(3,sert('drawing'),'My preservation claim is this. In the 1950s the United States built embassies as cultural diplomacy. In 1955 it commissioned Josep Lluís Sert, a Catalan in exile from Franco’s Spain, to design its embassy in Baghdad: folded roofs, screens, shade.'),
+ sceneStop(3,sert('photo'),'Spain got a flat-roofed slab. Baghdad got the architecture Spain’s own architect could not build at home. So I am not preserving a style. I am preserving a diplomatic intention the building once had, and finishing a conversation that was cut short. I call that preservation diplomacy.'),
+ ...['This is the site as one long drawing, and the project builds along it. First, I keep the two west buildings and their historic facades.',
+ 'Second, two cuts through the west buildings mark where the new work meets the old.',
+ 'Third, one new building, the ancillary, stands on stone stilts over a sunken court.',
+ 'Fourth, the ground comes up to meet them, so the historic garden and the buildings sit at their original levels.',
+ 'Fifth, stairs and bridges tie the three into one public house: a hall, a library and a gallery.',
+ 'Sixth, one roof system lands on all three.'].map(text=>sceneStop(4,'',text)),
+ sceneStop(5,'','The critique I received was fair: a triangulated roof does not talk to a stone tower. My answer is in the stone. Every roof panel is laid in the tower’s own stone, with the same module and joint, and its bond lines continue the wall directly below. The roof is the facade, folded.'),
+ sceneStop(5,'','Underneath: ribs bear on beams, beams on struts, struts on columns.'),
+ sceneStop(5,photo(4,cv(5,{paper:true,under:true})),'The crossing ribs come from Córdoba, and the folded roof from Sert. Each stone panel lifts out and can be replaced. A building that can be repaired piece by piece is one that survives.'),
  ...sequence(0),
- sceneStop(7,photo(3,pic('detail-f8.svg','Glass pivot open')),'The glass opens at door height, like a Madrid balcony.'),
- sceneStop(8,photo(2,pic('detail-f10.svg','Mesh and glass open')),'The steel lattice pivots with the glass. I use the celosía for shade, privacy and air.'),
+ sceneStop(7,photo(3,pic('detail-f8.svg','Glass pivot open')),'The pivot leaf: glass at door height that opens like a Madrid balcony.'),
+ sceneStop(8,photo(2,pic('detail-f10.svg','Mesh and glass open')),'The mesh: a steel lattice that pivots with the glass. It is the celosía, the Hispano-Islamic screen, doing its old job of shade, privacy and air, on an American building.'),
  ...sequence(1),...sequence(2),
- sceneStop(10,'','The embassy today is a building you look at through a fence. This is a building you walk into, read in, and sit in a lecture.'),
- sceneStop(10,'','That is the project. A public house, returned.<a class="end" href="#explore">Explore project further</a>')]
+ sceneStop(9,board('3.svg','Level One'),'The same model lands on each drawing. The plan shows the three buildings as one public floor.'),
+ sceneStop(9,board('7.svg','Section Perspective','#0e1122'),'The section shows the sunken court, the stilts and the roof bearing on its columns.'),
+ sceneStop(10,'','The embassy today is a building you look at through a fence. This is a building you walk into, read in, and sit in a lecture. It uses the tower’s stone, a Spanish screen and a roof that an exile drew for another country.'),
+ sceneStop(10,'','That is the project: a public house, returned.<a class="end" href="#explore">Explore project further</a>')]
  root.innerHTML='<article class="story"><div class="run"><div class="pin"><div class="paper"><div class="window">'+pic('iso.svg?v=review3','Casa Americana')+'<div class="inside">'+cv(5)+'</div></div></div>'+stops.join('')+'<a class="storyNav" href="#">Home</a></div></div></article>'
  const container=$('.story'),pages=all('section'),live=$('.inside canvas'),paper=$('.paper'),iso=$('.window img')
- const starts=[0,10,28,45,68,90,101,113,126,140,155,170,184,198,
-  210,213,216,219,222,225,229,233,236,239,242,245,248,251,254,257,260,263,266,281]
+ const starts=[0,10,28,45,68,90,100,110,120,130,140,150,170,190,
+  210,213,216,219,222,225,229,233,236,239,242,245,248,251,254,257,260,263,266,276,286,297]
  const lastStop=stops.length-1
  $('.run').style.height=stops.length*100+'dvh'
  const series=[14,21,26]
- for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2']]){
+ for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2'],[32,'sheet/3'],[33,'sheet/7']]){
   const big=pages[i].querySelector('.big')
   big.innerHTML=link(n,big.innerHTML)
   if(n.startsWith('systems')){
@@ -391,15 +433,15 @@ function narrate(moves=false){
    el.style.visibility=amount>0?'visible':'hidden'
    el.inert=amount<.5
   }
-  const start=1-wave(0,.68),end=wave(32.15,33)
+  const start=1-wave(0,.68),end=wave(34.15,35)
   const edge=start+end
   const w=container.clientWidth,h=container.clientHeight
-  const pw=w+(Math.min(w,2*h*1920/3350)-w)*edge
+  const pw=w+(Math.min(w,h*1920/3350)-w)*edge
   const ph=pw*3350/1920
   paper.style.width=pw+'px'
   paper.style.left=(w-pw)/2+'px'
   paper.style.top=((h/2-.455*ph)*(1-edge)+(h-ph)*end)+'px'
-  const pull=wave(13,13.79)*(1-wave(31,32))
+  const pull=wave(13,13.79)*(1-wave(32,33))
   const inner=live.parentElement
   inner.style.width='100%';inner.style.left='0';inner.style.height=h+'px'
   inner.style.transform='translateY(-50%) scale('+(.8+.2*pull)+')'
@@ -408,13 +450,13 @@ function narrate(moves=false){
   if(s>=12&&s<14)preload(0)
   if(s>=18&&s<21)preload(1)
   if(s>=24&&s<26)preload(2)
-  const opening=wave(.53,1),closing=wave(32,32.55)
+  const opening=wave(.53,1),closing=wave(34,34.55)
   show(iso,1-opening+closing)
   iso.style.clipPath='inset('+100*(closing?1-closing:0)+'% 0 '+100*(closing?0:opening)+'% 0)'
-  const enter=wave(4,5),column=wave(13.79,14),returning=wave(31,32)
+  const enter=wave(4,5),column=wave(13.79,14),returning=wave(33,34)
   show(live,enter-column+returning-closing)
   inner.style.clipPath='inset('+(100*(1-enter))+'% 0 '+100*closing+'% 0)'
-  if(live.style.visibility==='visible')draw(live,{progress:s>=31?s-13:s,moving})
+  if(live.style.visibility==='visible')draw(live,{progress:s>=33?s-15:s,moving})
   pages.forEach((p,i)=>{
    const group=series.findIndex((n,j)=>i>=n&&i<n+systemCounts[j])
    if(group>=0&&i!==series[group]){show(p,0);return}
@@ -489,27 +531,45 @@ function narrate(moves=false){
  if(moves){cur=5;container.scrollTop=5*container.clientHeight;$('.storyNav').href='#explore';$('.storyNav').textContent='Back to model'}
  paint(cur,false);ready()
 }
+const renderNames=['Hall, West 1','Main hall','Main hall from level two','Library','Café','Café, counter','Gallery, planar','Gallery, enclave','Gallery, grid','Gallery, mix','Windows closed','Windows open']
+const renderTones=['#525c8f','#636d9d','#646f9f','#5b6598','#556196','#5c6799','#606895','#606895','#606895','#606895','#757c9e','#757c9e']
+const renderURL=i=>'art/renders/'+String(i).padStart(2,'0')+'.jpg?v=1'
 function renders(i){
- // Preserve existing public camera links. The retired view at 2 opens West.
- const views=['West','Southwest',,'Roof','Underside']
- if(!views[i])i=0
- page(nav(modelLink+word(12)+btn("operate","Open windows"),'<div class="stage">'+cv(5,{paper:true,zoom:[1.22,1.04,,1,1][i],angle:[-.78,0,,.1,.23][i],top:[-.54,0,,.89,0][i],under:i===4})+'</div>')+'<footer>Rhino studies '+tabs(views,'renders',i)+'</footer>')
+ const count=renderNames.length
+ page(nav(modelLink+word(12)+link('views/0','Model views'),'<div class="stage">'+`<img draggable="false" class="fitted" alt="${renderNames[i]}" src="${renderURL(i)}">`+'</div>')+'<footer class="renderTabs">'+tabs(renderNames,'renders',i)+'<small>Scale figures: Entourage Library, Syracuse University School of Architecture</small></footer>','drawing')
+ $('.page').style.background=renderTones[i]
+ new Image().src=renderURL((i+1)%count)
+ onkey=k=>{
+  const dir=['ArrowRight','ArrowDown','PageDown',' '].includes(k)?1:['ArrowLeft','ArrowUp','PageUp'].includes(k)?-1:0
+  if(dir)location.hash='renders/'+((i+dir+count)%count)
+ }
+}
+function views(i){
+ // Index 2 is kept empty so that older links to the other cameras still open the same view.
+ const names=['West','Southwest',,'Roof','Underside']
+ if(!names[i])i=0
+ page(nav(modelLink+link('renders','Renders')+btn("operate","Open windows"),'<div class="stage">'+cv(5,{paper:true,zoom:[1.22,1.04,,1,1][i],angle:[-.78,0,,.1,.23][i],top:[-.54,0,,.89,0][i],under:i===4})+'</div>')+'<footer>'+tabs(names,'views',i)+'</footer>')
  const c=$('canvas');c.className='wide';windowControl();refresh=()=>draw(c,{opening:openFraction,moving:openFraction%1!==0});refresh()
 }
 function route(){
  dispose();dispose=()=>{}
- clearTimeout(timer);cancelAnimationFrame(turn);io?.disconnect()
- refresh=()=>{};onkey=()=>{};version++
+ clearTimeout(timer);cancelAnimationFrame(turn)
+ refresh=()=>{};onkey=()=>{}
  let [name,s,v]=location.hash.slice(1).split('/'),i=Number(s)||0
  if(name==='narrate'||name==='moves')narrate(name==='moves')
  else if(name==='explore')explore()
  else if(name==='drawings')drawings()
  else if(name==='systems')assembly(systems[i]?i:0)
- else if(name==='renders')renders(i>=0&&i<5?i:0)
+ else if(name==='renders')renders(renderNames[i]?i:0)
+ else if(name==='views')views(i)
  else if(name==='part'&&parts[i])sheet(0,i,[0,1,2].includes(+v)?+v:0)
  else if(name==='part')explore()
  else if(name==='sheet')sheet(sheets[i]?i:0)
- else root.innerHTML='<div class="choice">'+link('explore',word(0))+link('narrate',word(1))+'</div>'
+ else{
+  const old=root.firstElementChild
+  root.innerHTML='<div class="choice">'+link('explore',word(0))+link('narrate',word(1))+'</div>'
+  leave(old)
+ }
 }
 window.onresize=()=>refresh()
 window.onhashchange=route
