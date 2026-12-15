@@ -83,7 +83,7 @@ function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper
  cam.left=-width/2+shift;cam.right=width/2+shift;cam.top=width/ratio/2;cam.bottom=-cam.top
  if(focus){
   const unit=width/Math.max(1920,1080*ratio)
-  const x=25.98*unit*focus,y=12*unit*focus
+  const x=unit*focus*(25.98-381.18*W(13.35,13.79)),y=12*unit*focus
   cam.left+=x;cam.right+=x;cam.top+=y;cam.bottom+=y
  }
  cam.position.copy(target).add(new T.Vector3(-Math.cos(theta)*Math.cos(tilt),-Math.sin(theta)*Math.cos(tilt),Math.sin(tilt)).multiplyScalar(240))

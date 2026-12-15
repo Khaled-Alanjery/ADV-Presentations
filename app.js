@@ -17,7 +17,7 @@ const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="$
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
 const load=src=>new Promise((yes,no)=>{const e=document.createElement('script');e.src=src;e.onload=yes;e.onerror=no;document.head.append(e)})
 let renderReady,version=0,io,timer,turn,refresh=()=>{},onkey=()=>{}
-function ready(){return renderReady??=Promise.all([load('lib/three.classic.js'),load('art/model.js?v=review3')]).then(()=>load('art/moves.js')).then(()=>load('projection.js?v=moves5')).then(()=>geometryReady)}
+function ready(){return renderReady??=Promise.all([load('art/model.js?v=review3')]).then(()=>load('art/moves.js')).then(()=>load('projection.js?v=seat1')).then(()=>geometryReady)}
 const pending=new WeakMap()
 function draw(c,o={}){if(!c)return;const opts=Object.assign(JSON.parse(c.dataset.options||'{}'),o);pending.set(c,opts);ready().then(()=>{if(c.isConnected&&pending.get(c)===opts)project(c,opts)})}
 let dispose=()=>{}
@@ -183,37 +183,60 @@ function sheet(i,part=-1,view=0){
  onkey=k=>{if(k==='ArrowRight')location.hash=next;else if(k==='+'||k==='=')$('#plus').click();else if(k==='-')$('#minus').click();else if(k==='0')$('#fit').click()}
 }
 function locateSystem(host,i){
- const key=document.createElement('button')
- key.className='locator'
- key.setAttribute('aria-label','Show '+systems[i]+' in building')
- key.setAttribute('aria-expanded','false')
- key.innerHTML=cv(5,{paper:true,locator:i})
- host.append(key)
- const model=key.firstChild
- function toggle(){
-  const open=key.classList.toggle('expanded')
-  key.setAttribute('aria-expanded',String(open))
-  draw(model)
+ const parent=host.querySelector('a')||host
+ const [base,over]=parent.querySelectorAll('img')
+ const plate=document.createElement('div')
+ plate.className='inPlace group'+i
+ const border=base.cloneNode()
+ border.alt=''
+ plate.append(border)
+ plate.insertAdjacentHTML('beforeend','<div class="field"><button class="locator" aria-label="Expand building context" aria-expanded="false"><canvas></canvas></button><div class="detail"></div><canvas class="joint"></canvas></div>')
+ const detail=plate.querySelector('.detail')
+ detail.append(base,over)
+ const key=plate.querySelector('button')
+ key.onclick=e=>{
+  e.preventDefault()
+  key.setAttribute('aria-expanded',String(plate.classList.toggle('expanded')))
  }
- key.onclick=toggle
- draw(model)
+ parent.append(plate)
+ base.insitu={border,key,plate,detail,joint:plate.querySelector('.joint')}
+ return [base,over]
+}
+function systemView(base,over,i,pos){
+ const {border,key,plate,detail,joint}=base.insitu
+ const frame=6*i+Math.floor(pos+0.0001)
+ if(border.dataset.i!=frame){border.dataset.i=frame;border.src=drawingURL('f'+frame+'.svg')}
+ if(i)animateSystem(base,over,i,pos)
+ else if(base.dataset.i!=frame){base.dataset.i=frame;base.src=border.src}
+ if(plate.position===pos)return
+ plate.position=pos
+ try{
+  inBuilding(key.firstChild,i,pos)
+  if(!i)inBuilding(joint,i,pos,true)
+ }catch(error){
+  console.error(error)
+  plate.classList.add('fallback')
+  animateSystem(base,over,i,pos)
+ }
 }
 function timeline(){
  return Array.from({length:6},(_,n)=>'<button aria-label="Step '+(n+1)+'">'+(n+1)+'.</button>').join('')
 }
-function assembly(i){
+function assembly(i,initial=0,direction=0){
+ clearTimeout(timer);cancelAnimationFrame(turn)
+ const old=direction?$('.page'):null
  const dots=timeline()
  page(nav(modelLink+tabs(systems,'systems',i),'<div class="system">'+pic('f'+(i*6)+'.svg',systems[i])+'<img class="fitted motion" alt="" hidden></div>')+'<footer class="steps">'+btn('prev','Previous')+btn('play','Play')+'<div class="timeline" role="group" aria-label="Assembly steps">'+dots+'</div>'+btn('next','Next')+'</footer>')
- const [base,over]=all('.system img'),steps=all('.timeline button'),play=$('#play')
- locateSystem($('.system'),i)
- let pos=0,target=0,running=false
+ const [base,over]=locateSystem($('.system'),i),steps=all('.timeline button'),play=$('#play')
+ let pos=initial,target=initial,running=false
  function paint(){
-  animateSystem(base,over,i,pos)
+  systemView(base,over,i,pos)
   $('.timeline').style.setProperty('--pos',pos*20+'%')
   steps.forEach((b,n)=>b.setAttribute('aria-pressed',Math.round(pos)===n))
   play.textContent=running?'Pause':pos===5?'Replay':'Play'
  }
  function travel(to,auto=false){
+  busy=true
   clearTimeout(timer);cancelAnimationFrame(turn)
   running=auto;target=Math.min(5,Math.max(0,to))
   function advance(){
@@ -226,6 +249,7 @@ function assembly(i){
     else if(pos!==target)timer=setTimeout(advance,reduce?0:120)
     else if(running&&pos<5)timer=setTimeout(()=>travel(pos+1,true),1250)
     else running=false
+    if(pos===target){busy=false;delta=0}
     paint()
    }
    tick(start)
@@ -233,15 +257,54 @@ function assembly(i){
   advance()
  }
  play.onclick=()=>{
-  if(running){clearTimeout(timer);cancelAnimationFrame(turn);running=false;target=pos;paint();return}
+  if(running){clearTimeout(timer);cancelAnimationFrame(turn);running=false;busy=false;target=pos;paint();return}
   if(pos===5){pos=0;travel(0,true);return}
   travel(Math.floor(pos)+1,true)
  }
- $('#prev').onclick=()=>travel(Math.ceil(target)-1)
- $('#next').onclick=()=>travel(Math.floor(target)+1)
+ let busy=false,lastWheel=-Infinity,delta=0,touch=null
+ function step(dir){
+  if(busy)return
+  if((dir>0&&pos===5&&i<2)||(dir<0&&pos===0&&i>0)){
+   const next=i+dir
+   history.replaceState(null,'','#systems/'+next)
+   assembly(next,dir>0?0:5,dir)
+   return
+  }
+  travel(dir>0?Math.floor(pos)+1:Math.ceil(pos)-1)
+ }
+ const area=$('.page')
+ area.onwheel=e=>{
+  if(e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return
+  e.preventDefault()
+  const now=performance.now()
+  if(now-lastWheel>160)delta=0
+  lastWheel=now
+  if(busy||!Number.isFinite(delta))return
+  delta+=e.deltaY*(e.deltaMode===0?1:40)
+  if(Math.abs(delta)>=18){const dir=Math.sign(delta);delta=NaN;step(dir)}
+ }
+ area.ontouchstart=e=>{touch=e.touches.length===1?e.touches[0].clientY:null}
+ area.ontouchend=e=>{
+  if(touch===null)return
+  const d=touch-e.changedTouches[0].clientY
+  if(Math.abs(d)>36)step(Math.sign(d))
+  touch=null
+ }
+ $('#prev').onclick=()=>step(-1)
+ $('#next').onclick=()=>step(1)
  steps.forEach((b,n)=>b.onclick=()=>travel(n))
- onkey=k=>{if(k==='ArrowRight')$('#next').click();if(k==='ArrowLeft')$('#prev').click();if(k===' ')play.click()}
+ onkey=k=>{if(['ArrowRight','ArrowDown','PageDown'].includes(k))step(1);if(['ArrowLeft','ArrowUp','PageUp'].includes(k))step(-1);if(k===' ')play.click()}
  paint()
+ if(old&&!reduce){
+  old.classList.add('prior')
+  old.inert=true
+  old.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'))
+  root.append(old)
+  busy=true
+  const end=direction>0?'inset(0 0 100% 0)':'inset(100% 0 0 0)'
+  const anim=old.animate([{clipPath:'inset(0 0 0 0)'},{clipPath:end}],{duration:780,easing:'cubic-bezier(.65,0,.35,1)'})
+  anim.onfinish=()=>{old.remove();busy=false}
+ }
 }
 const sources=['Mariano Garrigues legacy<br>COAM','Mariano Garrigues legacy<br>COAM','Øyvind Holmstad<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>','M a n u e l<br>Wikimedia Commons<br><a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>','Córdoba<br>Project reference collection']
 const descriptions=['Chancery entrance court and seal','Chancery tower façade','Alhambra celosía','Madrid balconies','The crossing ribs at Córdoba']
@@ -345,11 +408,11 @@ function narrate(moves=false){
    show(p,val)
    if(val<=0)return
    p.style.clipPath='inset('+(100*(1-incoming))+'% 0 '+(100*outgoing)+'% 0)'
-   if(i===14&&s<14)p.style.clipPath='circle('+(column*76)+'vmax at 48.65% 50.62%)'
+   if(i===14&&s<14)p.style.clipPath='circle('+(column*82)+'vmax at 68% 50%)'
    if(group>=0){
-    const [base,over]=p.querySelectorAll('.big img')
+    const [base,over]=p.querySelectorAll('.detail img')
     const pos=Math.min(5,Math.max(0,s-i))
-    animateSystem(base,over,group,pos)
+    systemView(base,over,group,pos)
     const track=p.querySelector('.timeline')
     track.style.setProperty('--pos',pos*20+'%')
     Array.from(track.children).forEach((b,j)=>b.setAttribute('aria-pressed',Math.round(pos)===j))
