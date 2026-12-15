@@ -121,3 +121,5 @@ section.card .end{display:table;margin:.5em auto}
 .pin section.card .end{display:block;margin:.8em 0 0}}
 .big img[src*="renders/"]{object-fit:contain}
 .pin section:has(.big) .end{display:inline;margin:0 0 0 1em}
+.group2 .locator{display:none}
+.group2 .detail{transform:scale(.8);clip-path:inset(21% 12% 21% 12%)}
