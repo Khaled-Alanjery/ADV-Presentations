@@ -207,10 +207,10 @@
 <use data-text=" " xlink:href="#font_3_1" transform="matrix(14,0,0,-14,1174.0891,103.07318)" fill="#f5f2df"/>
 <use data-text="I" xlink:href="#font_3_21" transform="matrix(14,0,0,-14,1177.9391,103.07318)" fill="#f5f2df"/>
 <use data-text="I" xlink:href="#font_3_21" transform="matrix(14,0,0,-14,1182.1951,103.07318)" fill="#f5f2df"/>
-<path transform="matrix(1,0,0,-1,1450,1029)" stroke-width=".455" stroke-linecap="butt" stroke-miterlimit="10" stroke-linejoin="miter" fill="none" stroke="#d3cca1" d="M0 0V38"/>
-<path transform="matrix(1,0,0,-1,1450,991)" stroke-width=".455" stroke-linecap="butt" stroke-miterlimit="10" stroke-linejoin="miter" fill="none" stroke="#d3cca1" d="M0 0-6-13"/>
-<path transform="matrix(1,0,0,-1,1450,991)" stroke-width=".455" stroke-linecap="butt" stroke-miterlimit="10" stroke-linejoin="miter" fill="none" stroke="#d3cca1" d="M0 0 6-13"/>
-<use data-text="N" xlink:href="#font_3_24" transform="matrix(14,0,0,-14,1464.1685,1004.0742)" fill="#f5f2df"/>
+
+
+
+
 <path transform="matrix(1,0,0,-1,0,1080)" d="M1686.25 55H1697.625V59H1686.25Z" fill="#d3cca1" fill-rule="evenodd"/>
 <g clip-path="url(#clip_4)">
 <g opacity=".229996">

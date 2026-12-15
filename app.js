@@ -12,7 +12,8 @@ const modelLink=link('explore','Back to model')
 const tabs=(items,path,i)=>items.map((x,j)=>`<a href="#${path}/${j}" ${j===i?'aria-current="page"':''}>${x}</a>`).join('')
 const compare='<label class="compare">Before <input aria-label="Before and after" type="range" min="0" max="100" value="50"> After</label>'
 const zoomTools=btn('minus','−')+btn('fit','Fit')+btn('plus','+')
-const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="art/${file}">`
+const drawingURL=file=>'art/'+file+(/^(?:[3-6]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=clean4':'')
+const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="${drawingURL(file)}">`
 
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
 const load=src=>new Promise((yes,no)=>{const e=document.createElement('script');e.src=src;e.onload=yes;e.onerror=no;document.head.append(e)})
@@ -96,7 +97,7 @@ function viewer(node,img,id,focus){
  if(location.protocol!=='file:')import('./lib/pdf.min.mjs').then(async lib=>{
   if(!node.isConnected)return
   lib.GlobalWorkerOptions.workerSrc='./lib/pdf.worker.min.mjs'
-  doc=lib.getDocument({url:'art/'+id+'.pdf',isEvalSupported:false})
+  doc=lib.getDocument({url:drawingURL(id+'.pdf'),isEvalSupported:false})
   page=await (await doc.promise).getPage(1)
   if(node.isConnected)update()
  }).catch(e=>{if(node.isConnected)console.warn(e)})
@@ -159,7 +160,7 @@ function drawings(){
   const dest=plan?Math.PI/4:i===2?-Math.PI/2:0
   const target=dest-Math.PI/4
   const arc=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))
-  const preview=new Image();preview.src='art/'+i+'.svg';preview.className='fitted landing'
+  const preview=new Image();preview.src=drawingURL(i+'.svg');preview.className='fitted landing'
   preview.style.background=i===0?'#8593c1':i===7?'#0e1122':'#0b2487'
   preview.style.clipPath='inset(100% 0 0)';$('.area').append(preview)
   function into(t){
@@ -177,7 +178,7 @@ function sheet(i,part=-1,view=0){
  const names=['Section Perspective','Plan','Elevation'],isPart=part>=0
  const which=isPart?[7,3,part===3?2:1][view]:i
  const next=isPart?'part/'+part+'/'+((view+1)%3):'sheet/'+((i+1)%8)
- page(nav(modelLink+(isPart?parts[part]+' '+names.map((n,v)=>link('part/'+part+'/'+v,n)).join(''):link('drawings','Drawings')+sheets[i]),'<div class="stage">'+pic(which+'.svg',sheets[which])+'</div>')+'<footer>'+zoomTools+(isPart?btn('locate','Locate'):'')+'<a target="_blank" rel="noopener" href="art/'+which+'.pdf">PDF</a>'+link(next,isPart?'Next view':'Next drawing')+'</footer>')
+ page(nav(modelLink+(isPart?parts[part]+' '+names.map((n,v)=>link('part/'+part+'/'+v,n)).join(''):link('drawings','Drawings')+sheets[i]),'<div class="stage">'+pic(which+'.svg',sheets[which])+'</div>')+'<footer>'+zoomTools+(isPart?btn('locate','Locate'):'')+'<a target="_blank" rel="noopener" href="'+drawingURL(which+'.pdf')+'">PDF</a>'+link(next,isPart?'Next view':'Next drawing')+'</footer>')
  const img=$('.stage img'),stage=$('.stage')
  stage.closest('.page').style.background=['#8593c1','#0b2487','#0b2487','#0b2487','#0b2487','#0b2487','#0b2487','#0e1122'][which];stage.closest('.page').classList.add('drawing');stage.classList.add('sheet');if(!which)stage.closest('.page').style.color='#0e1122'
  const points=[[[.85,.51],[.375,.22],[.278,.682]],[[.57,.48],[.46,.42],[.44,.68]],[[.27,.45],[.412,.714],[.65,.68]],[[.72,.52],[.51,.575],[.52,.69]],[[.49,.49],[.365,.477],[.53,.68]]]
@@ -208,9 +209,9 @@ function assembly(i){
  function paint(){
   clearTimeout(timer)
   const f=i*6+Math.floor(pos/16),k=pos%16,animated=[1,2,3,4,6,7,8,9].includes(f)
-  if(base.dataset.i!=f){base.src='art/f'+f+'.svg';base.dataset.i=f}
+  if(base.dataset.i!=f){base.src=drawingURL('f'+f+'.svg');base.dataset.i=f}
   over.hidden=!k
-  if(k){over.src='art/'+(animated?'m'+f+'-'+k:'f'+(f+1))+'.svg';over.style.clipPath=animated?'none':'inset('+(100-k*6.25)+'% 0 0)'}
+  if(k){over.src=drawingURL((animated?'m'+f+'-'+k:'f'+(f+1))+'.svg');over.style.clipPath=animated?'none':'inset('+(100-k*6.25)+'% 0 0)'}
   $('input').value=pos
   if(pos===80)running=false
   $('#play').textContent=running?'Pause':pos===80?'Explore assembly':'Play'
@@ -315,7 +316,7 @@ function narrate(){
   if(s>=15&&s<=18){
    const n=Math.min(64,Math.max(0,Math.round((s-15)*32))),f=6+Math.floor(n/16),k=n%16
    const img=pages[s<16.5?16:17].querySelector('.other img')
-   const file='art/detail-'+(k?'m'+f+'-'+k:'f'+f)+'.svg'
+   const file=drawingURL('detail-'+(k?'m'+f+'-'+k:'f'+f)+'.svg')
    if(img.getAttribute('src')!==file)img.src=file
   }
  }
