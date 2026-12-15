@@ -390,7 +390,7 @@ function narrate(moves=false){
  'Fourth, the ground comes up to meet them, so the historic garden and the buildings sit at their original levels.',
  'Fifth, stairs and bridges tie the three into one public house: a hall, a library and a gallery.',
  'Sixth, one roof system lands on all three.'].map(text=>sceneStop(4,'',text)),
- sceneStop(5,'','The critique I received was fair: a triangulated roof does not talk to a stone tower. My answer is in the stone. Every roof panel is laid in the tower’s own stone, with the same module and joint, and its bond lines continue the wall directly below. The roof is the facade, folded.'),
+ sceneStop(5,'',''),
  sceneStop(5,'','Underneath: ribs bear on beams, beams on struts, struts on columns.'),
  sceneStop(5,photo(4,cv(5,{paper:true,under:true})),'The crossing ribs come from Córdoba, and the folded roof from Sert. Each stone panel lifts out and can be replaced. A building that can be repaired piece by piece is one that survives.'),
  ...sequence(0),
