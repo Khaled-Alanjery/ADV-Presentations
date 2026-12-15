@@ -28,7 +28,7 @@ async function unpack(i){
  fill.material.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 normalFace=normalize(cross(dFdx(vSitePoint),dFdy(vSitePoint)));
-   outgoingLight*=0.56+0.64*max(0.,dot(normalFace,normalize(vec3(-.45,.8,.55))));
+   outgoingLight*=0.48+0.57*max(0.,dot(normalFace,normalize(vec3(-.56,.81,.33))))+0.1*max(0.,normalFace.z);
    #include <opaque_fragment>`)
   shader.vertexShader='varying vec3 vSitePoint;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvSitePoint=mvPosition.xyz;')
   shader.fragmentShader='varying vec3 vSitePoint;\n'+shader.fragmentShader
@@ -36,6 +36,7 @@ async function unpack(i){
  const line=new T.LineSegments(geom(),new T.LineBasicMaterial({transparent:true,depthWrite:false}))
  scene.add(fill,line);pieces[i]={fill,line}
 }
+const facadeWindows=gardenWindows();scene.add(facadeWindows)
 const geometryReady=Promise.all(meshBlocks.map((_,i)=>unpack(i)))
 function detail(i){
  if(!details.has(i))details.set(i,load('art/geometry'+i+'.js').then(()=>unpack(i)))
@@ -50,7 +51,7 @@ const cuts=[[-50,14.03],[-27,-9.8]].map(([x,y])=>{
  plane.add(edge);scene.add(plane);return plane
 })
 if(gl)gl.localClippingEnabled=true
-function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper=false,zoom=1,shift=0,top=0,progress:s,locator=-1,moving=false,cut=null}={}){
+function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper=false,zoom=1,shift=0,top=0,progress:s,locator=-1,moving=false,cut=null,opening=0}={}){
  const ratio=canvas.clientWidth/(canvas.clientHeight||1)
  if(!ratio)return
  if(gl&&!moving&&zoom>=1&&s===undefined&&!under&&canvas.classList.contains('wide')&&!canvas.dataset.details){
@@ -61,6 +62,8 @@ function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper
  const story=s!==undefined
  const W=(a,b)=>{const t=Math.max(0,Math.min(1,(s-a)/(b-a)));return t*t*(3-2*t)}
  const focus=story&&s<15?W(13,13.79):0
+ facadeWindows.visible=!story||s>=6.85&&s<=11.35||s>=35
+ facadeWindows.setOpening(Math.min(1,opening*2),Math.max(0,opening*2-1))
  const moves=story&&s<14
  const elevation=moves?W(10.15,10.87)*(1-W(11.15,11.82)):0
  const slices=moves?W(5.15,5.5)*(1-W(6.15,6.45)):0
@@ -124,7 +127,7 @@ function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper
   fill.visible=visible;line.visible=visible&&!fine
   if(!visible)return
   fill.position.z=line.position.z=z
-  const palette=paper?[0x605f55,0xb1a984,0x5a574c,0x847e6a,0x96917b,0xd9cea1,0xc7bd95,0xc7bd95,0xd6cc9c,0xb7ad87,0xe1d6ac,0,0xbab38c,0xd6cca1,0x454638,0x3d3a33,0xb4ae91,0xb4ae91,0x666454,0x9d947a]:
+  const palette=paper?[0x605f55,0xc3b993,0x5a574c,0x847e6a,0x96917b,0xd9cea1,0xc7bd95,0xc7bd95,0xd6cc9c,0xb7ad87,0xe1d6ac,0,0xbab38c,0xd6cca1,0x454638,0x3d3a33,0xb4ae91,0xb4ae91,0x666454,0x9d947a]:
   [0x264297,0x6681bd,0x2c4e9c,0x5275b9,0x607cb1,0xd6cca1,0xd6cca1,0xb6c4d9,0xb6c4d9,0x9aaadb,0xd6cca1,0,0xadbada,0xd6cca1,0x28578a,0x1b3f8c,0x809ccc,0x809ccc,0x44589b,0x8f99ae]
   if(archived)palette[i]=i===22?palette[15]:palette[1]
   if(i===23||i===24)palette[i]=palette[4]
@@ -132,7 +135,7 @@ function project(canvas,{step=5,angle=0,lift=0,under=false,structure=false,paper
   fill.material.color.set(locator<0?palette[i]:selected?0xe4d9a7:context?0x363233:0x635e54)
   if(i===22)fill.material.color.lerp(new T.Color(0xd13100),W(7.15,7.85))
   line.material.color.set(paper?0xf8efd1:0xf2f5ff)
-  line.material.opacity=locator>=0?(selected?.66:.12):(i===14?.038:i===15?.09:context?.15:i===2?.09:i===10?.34:i===13?.88:.41)
+  line.material.opacity=locator>=0?(selected?.66:.12):(i===14?.038:i===15?.09:context?.12:i===2?.07:i===10?.23:i===13?.88:.41)
  })
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  const ctx=canvas.getContext('2d')

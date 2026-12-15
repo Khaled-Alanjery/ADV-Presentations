@@ -119,3 +119,4 @@ section:last-of-type .end{display:table;margin:.5em auto}
 .inPlace.fallback .field{display:none}
 .prior{z-index:6;pointer-events:none}
 .prior *{pointer-events:none!important}
+.inPlace:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:4;background:url(art/system-stars.svg) center/contain no-repeat}

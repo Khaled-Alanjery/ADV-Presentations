@@ -17,7 +17,7 @@ const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="$
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
 const load=src=>new Promise((yes,no)=>{const e=document.createElement('script');e.src=src;e.onload=yes;e.onerror=no;document.head.append(e)})
 let renderReady,version=0,io,timer,turn,refresh=()=>{},onkey=()=>{}
-function ready(){return renderReady??=Promise.all([load('art/model.js?v=review3')]).then(()=>load('art/moves.js')).then(()=>load('projection.js?v=seat1')).then(()=>geometryReady)}
+function ready(){return renderReady??=Promise.all([load('art/model.js?v=review3')]).then(()=>load('art/moves.js')).then(()=>load('projection.js?v=garden2')).then(()=>geometryReady)}
 const pending=new WeakMap()
 function draw(c,o={}){if(!c)return;const opts=Object.assign(JSON.parse(c.dataset.options||'{}'),o);pending.set(c,opts);ready().then(()=>{if(c.isConnected&&pending.get(c)===opts)project(c,opts)})}
 let dispose=()=>{}
@@ -137,16 +137,34 @@ function explore(){
  refresh=()=>mode(selected);mode(0);roll.scrollTop=0
  onkey=k=>{if(k==='Home'||k==='End')roll.scrollTo({top:k==='Home'?0:roll.scrollHeight,behavior:reduce?'instant':'smooth'});if(k==='ArrowDown'||k==='ArrowUp')roll.scrollBy({top:roll.clientHeight*(k==='ArrowUp'?-.55:.55),behavior:'smooth'})}
 }
+let openFraction=0
+function windowControl(){
+ const button=$('#operate')
+ let frame
+ const label=()=>{button.textContent=openFraction>=.5?'Close windows':'Open windows'}
+ label()
+ button.onclick=()=>{
+  cancelAnimationFrame(frame)
+  const from=openFraction,to=from>=.5?0:1,start=performance.now()
+  function tick(t){
+   const u=reduce?1:Math.min(1,(t-start)/2450)
+   openFraction=mix(from,to,smooth(u));label();refresh()
+   if(u<1)frame=requestAnimationFrame(tick)
+  }
+  frame=requestAnimationFrame(tick)
+ }
+ const exit=dispose;dispose=()=>{cancelAnimationFrame(frame);exit()}
+}
 function drawings(){
- page(nav(modelLink+word(9),'<div class="stage">'+cv(5,{paper:true})+'</div>')+'<footer>'+tabs(sheets,'sheet')+'</footer>')
+ page(nav(modelLink+word(9)+btn("operate","Open windows"),'<div class="stage">'+cv(5,{paper:true})+'</div>')+'<footer>'+tabs(sheets,'sheet')+'</footer>')
  const canvas=$('canvas');canvas.className='wide'
  let angle=0,start,zoom=1
- refresh=()=>draw(canvas,{angle,zoom,moving:start!=null});canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(5,Math.max(.6,zoom*Math.exp(-e.deltaY*.002)));refresh()};canvas.ondblclick=()=>{angle=0;zoom=1;refresh()}
+ windowControl();refresh=()=>draw(canvas,{angle,zoom,opening:openFraction,moving:start!=null||openFraction%1!==0});canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(5,Math.max(.6,zoom*Math.exp(-e.deltaY*.002)));refresh()};canvas.ondblclick=()=>{angle=0;zoom=1;refresh()}
  canvas.onpointerdown=e=>{start=e.clientX;canvas.setPointerCapture(e.pointerId)}
  canvas.onpointermove=e=>{if(start==null)return;angle+=(e.clientX-start)*.008;start=e.clientX;refresh()}
  canvas.onpointerup=canvas.onpointercancel=()=>{start=null;refresh()}
  let time=performance.now()
- function rotate(t){if(start!=null)return;const u=Math.min(1,(t-time)/1700);angle=-.22*(1-u)**2;draw(canvas,{angle,zoom,moving:u<1});if(u<1)turn=requestAnimationFrame(rotate)}
+ function rotate(t){if(start!=null)return;const u=Math.min(1,(t-time)/1700);angle=-.22*(1-u)**2;draw(canvas,{angle,zoom,opening:openFraction,moving:u<1});if(u<1)turn=requestAnimationFrame(rotate)}
  let leaving=false
  all('footer a').forEach((a,i)=>a.onclick=e=>{
   if(reduce||e.metaKey||e.ctrlKey)return
@@ -475,8 +493,8 @@ function narrate(moves=false){
 }
 function renders(i){
  const views=['West','Southwest','Court','Roof','Underside']
- page(nav(modelLink+word(12),'<div class="stage">'+cv(5,{paper:true,angle:[-.78,0,1.85,.1,.23][i],top:[-.54,0,-.37,.89,0][i],under:i===4})+'</div>')+'<footer>Rhino studies '+tabs(views,'renders',i)+'</footer>')
- const c=$('canvas');c.className='wide';refresh=()=>draw(c);refresh()
+ page(nav(modelLink+word(12)+btn("operate","Open windows"),'<div class="stage">'+cv(5,{paper:true,zoom:[1.22,1.04,1.1,1,1][i],angle:[-.78,0,1.85,.1,.23][i],top:[-.54,0,-.37,.89,0][i],under:i===4})+'</div>')+'<footer>Rhino studies '+tabs(views,'renders',i)+'</footer>')
+ const c=$('canvas');c.className='wide';windowControl();refresh=()=>draw(c,{opening:openFraction,moving:openFraction%1!==0});refresh()
 }
 function route(){
  dispose();dispose=()=>{}
