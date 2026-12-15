@@ -602,3 +602,10 @@ function wake(){
 for(const event of ['pointermove','pointerdown','keydown','hashchange'])window.addEventListener(event,wake)
 wake()
 
+// An image that fails to arrive is asked for once more.
+document.addEventListener('error',e=>{
+ const t=e.target
+ if(t.tagName!=='IMG'||t.dataset.retry)return
+ t.dataset.retry=1
+ setTimeout(()=>{t.src=t.src+(t.src.includes('?')?'&':'?')+'again=1'},900)
+},true)
