@@ -55,8 +55,8 @@ section:has(.big) :is(.word,p){display:none}
 .credit{position:absolute;top:101%;font-size:.7em;width:100%}
 .other canvas{width:100%;height:100%}
 .end{display:block;margin:1em auto;color:white;text-decoration:underline}
-section:last-of-type .word{display:none}
-section:last-of-type p{bottom:4%;text-shadow:0 1px 4px black}
+section.card .word{display:none}
+section.card p{bottom:4%;text-shadow:0 1px 4px black}
 @media(max-width:700px){
  nav,footer{gap:.3em 2vw;font-size:12px}
  section p{width:91%;font-size:14px}
@@ -65,8 +65,8 @@ section:last-of-type p{bottom:4%;text-shadow:0 1px 4px black}
  .single .photo{max-width:80vw}
  .storyNav{right:1%}.places{width:100%}
 }
-section:last-of-type p{top:6%;bottom:auto}
-section:last-of-type .end{display:table;margin:.5em auto}
+section.card p{top:6%;bottom:auto}
+section.card .end{display:table;margin:.5em auto}
 .pin section:has(.photoPair){background:#231f20}
 .other{overflow:hidden}
 .other img{object-fit:contain}
@@ -74,7 +74,7 @@ section:last-of-type .end{display:table;margin:.5em auto}
 .drawing nav,.drawing footer{width:fit-content;max-width:100%;margin:auto;background:inherit;padding:.2em 1em}
 .drawing nav{background:transparent}
 @media(max-width:700px){
- .pin section:last-of-type p{top:8%}
+ .pin section.card p{top:8%}
  .storyNav{top:0;font-size:12px}
 }
 .choice{height:100dvh;display:flex;align-items:center;justify-content:center;gap:6vw;color:var(--paper);background:var(--ink)}
@@ -116,5 +116,7 @@ section:last-of-type .end{display:table;margin:.5em auto}
 .pin section:has(.big:not(.technical)) p{display:block;bottom:2.5%;text-shadow:0 1px 4px #000a}
 .renderTabs{gap:.3em 1.2vw}
 .renderTabs small{flex-basis:100%;text-align:center;font-size:.72em;opacity:.75}
-@media(min-aspect-ratio:1/1){.pin section:last-of-type p{top:40%;bottom:auto;left:calc(50% + 31dvh);width:min(26vw,34ch);justify-self:start;text-align:left;text-shadow:none}
-.pin section:last-of-type .end{display:block;margin:.8em 0 0}}
+@media(min-aspect-ratio:1/1){.pin section.card p{top:40%;bottom:auto;left:calc(50% + 31dvh);width:min(26vw,34ch);justify-self:start;text-align:left;text-shadow:none}
+.pin section.card .end{display:block;margin:.8em 0 0}}
+.big img[src*="renders/"]{object-fit:contain}
+.pin section:has(.big) .end{display:inline;margin:0 0 0 1em}

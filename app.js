@@ -11,7 +11,7 @@ const nav=(a,b)=>`<nav>${a}</nav><div class="area">${b}</div>`
 const modelLink=link('explore','Back to model')
 const tabs=(items,path,i)=>items.map((x,j)=>`<a href="#${path}/${j}" ${j===i?'aria-current="page"':''}>${x}</a>`).join('')
 const zoomTools=btn('minus','−')+btn('fit','Fit')+btn('plus','+')
-const drawingURL=file=>'art/'+file+(/^(?:[0-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=figures1':'')
+const drawingURL=file=>'art/'+file+(/^(?:[0-7]|(?:detail-)?f[0-9]+)\.(?:svg|pdf)$/.test(file)?'?v=figures5':'')
 const pic=(file,alt)=>`<img draggable="false" class="fitted" alt="${alt}" src="${drawingURL(file)}">`
 
 const cv=(step=5,options={})=>`<canvas data-options='${JSON.stringify({step,...options})}' aria-label="Casa Americana, Rhino axonometric"></canvas>`
@@ -397,18 +397,31 @@ function narrate(moves=false){
  sceneStop(7,photo(3,pic('detail-f8.svg','Glass pivot open')),'The pivot leaf: glass at door height that opens like a Madrid balcony.'),
  sceneStop(8,photo(2,pic('detail-f10.svg','Mesh and glass open')),'The mesh: a steel lattice that pivots with the glass. It is the celosía, the Hispano-Islamic screen, doing its old job of shade, privacy and air, on an American building.'),
  ...sequence(1),...sequence(2),
- sceneStop(9,board('3.svg','Level One'),'The same model lands on each drawing. The plan shows the three buildings as one public floor.'),
- sceneStop(9,board('7.svg','Section Perspective','#0e1122'),'The section shows the sunken court, the stilts and the roof bearing on its columns.'),
  sceneStop(10,'','The embassy today is a building you look at through a fence. This is a building you walk into, read in, and sit in a lecture. It uses the tower’s stone, a Spanish screen and a roof that an exile drew for another country.'),
- sceneStop(10,'','That is the project: a public house, returned.<a class="end" href="#explore">Explore project further</a>')]
+ '<section class="card"><p></p></section>',
+ sceneStop(9,board('0.svg','Site Plan','#8593c1'),'The site plan shows the order. Three roofs sit along the garden, west of the tower: the ancillary to the north, the two west wings stepping south. The court and the terrace lie between them and the chancery.'),
+ sceneStop(9,board('3.svg','Level One'),'Level One is the garden level. The hall and the library open straight onto the garden through the kept facades, and the bridges join the three buildings into one public floor.'),
+ sceneStop(9,board('5.svg','Level Two'),'Level Two is the roof level. The gallery runs the length of the ancillary, and the upper floors of the hall and the library look down into the rooms below.'),
+ sceneStop(9,board('1.svg','West Elevation'),'From the west, the two historic facades keep their openings, and the roof folds along them at one height, below the tower.'),
+ sceneStop(9,board('2.svg','North Elevation'),'From the north, the ancillary stands on its stilts over the court: a glass room under the same roof.'),
+ sceneStop(9,board('7.svg','Section Perspective','#0e1122'),'The section shows the sunken court, the stilts and the roof bearing on its columns.'),
+ sceneStop(12,board('renders/00.jpg','Hall, West 1',renderTones[0]),'Inside, the roof is the room. This is the hall in West 1.'),
+ sceneStop(12,board('renders/01.jpg','Main hall',renderTones[1]),'The main hall, with the upper floor looking in.'),
+ sceneStop(12,board('renders/03.jpg','Library',renderTones[3]),'The library.'),
+ sceneStop(12,board('renders/04.jpg','Café',renderTones[4]),'The café.'),
+ sceneStop(12,board('renders/07.jpg','Gallery',renderTones[7]),'The gallery, under its rail of movable walls.'),
+ sceneStop(12,board('renders/02.jpg','Main hall from level two',renderTones[2]),'That is the project: a public house, returned.<a class="end" href="#explore">Explore project further</a>')]
  root.innerHTML='<article class="story"><div class="run"><div class="pin"><div class="paper"><div class="window">'+pic('iso.svg?v=review3','Casa Americana')+'<div class="inside">'+cv(5)+'</div></div></div>'+stops.join('')+'<a class="storyNav" href="#">Home</a></div></div></article>'
  const container=$('.story'),pages=all('section'),live=$('.inside canvas'),paper=$('.paper'),iso=$('.window img')
  const starts=[0,10,28,45,68,90,100,110,120,130,140,150,170,190,
-  210,213,216,219,222,225,229,233,236,239,242,245,248,251,254,257,260,263,266,276,286,297]
+  210,213,216,219,222,225,229,233,236,239,242,245,248,251,254,257,260,263,266,281,
+  290,303,316,329,342,355,368,378,388,398,408,418]
  const lastStop=stops.length-1
- $('.run').style.height=stops.length*100+'dvh'
+ // The opening Scroll holds for part of a screen before History begins.
+ const hold=.6,seek=v=>{container.scrollTop=container.clientHeight*(v>0?v+hold:0)}
+ $('.run').style.height=(stops.length+hold)*100+'dvh'
  const series=[14,21,26]
- for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2'],[32,'sheet/3'],[33,'sheet/7']]){
+ for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2'],[34,'sheet/0'],[35,'sheet/3'],[36,'sheet/5'],[37,'sheet/1'],[38,'sheet/2'],[39,'sheet/7'],[40,'renders/0'],[41,'renders/1'],[42,'renders/3'],[43,'renders/4'],[44,'renders/7']]){
   const big=pages[i].querySelector('.big')
   big.innerHTML=link(n,big.innerHTML)
   if(n.startsWith('systems')){
@@ -418,7 +431,7 @@ function narrate(moves=false){
    big.insertAdjacentHTML('beforeend','<div class="timeline" role="group" aria-label="Assembly steps">'+timeline(Number(n.slice(-1)))+'</div>')
    big.querySelectorAll('.timeline button').forEach((b,j)=>b.onclick=()=>{
     cancel()
-    if(reduce)container.scrollTop=(i+j)*container.clientHeight
+    if(reduce)seek(i+j)
     else flight={from:cur,to:i+j,start:performance.now(),duration:1450*Math.max(1,Math.abs(i+j-cur))}
     refresh()
    })
@@ -433,7 +446,7 @@ function narrate(moves=false){
    el.style.visibility=amount>0?'visible':'hidden'
    el.inert=amount<.5
   }
-  const start=1-wave(0,.68),end=wave(34.15,35)
+  const start=1-wave(0,.68),end=wave(32.15,33)
   const edge=start+end
   const w=container.clientWidth,h=container.clientHeight
   const pw=w+(Math.min(w,h*1920/3350)-w)*edge
@@ -441,7 +454,7 @@ function narrate(moves=false){
   paper.style.width=pw+'px'
   paper.style.left=(w-pw)/2+'px'
   paper.style.top=((h/2-.455*ph)*(1-edge)+(h-ph)*end)+'px'
-  const pull=wave(13,13.79)*(1-wave(32,33))
+  const pull=wave(13,13.79)*(1-wave(31,32))
   const inner=live.parentElement
   inner.style.width='100%';inner.style.left='0';inner.style.height=h+'px'
   inner.style.transform='translateY(-50%) scale('+(.8+.2*pull)+')'
@@ -450,13 +463,13 @@ function narrate(moves=false){
   if(s>=12&&s<14)preload(0)
   if(s>=18&&s<21)preload(1)
   if(s>=24&&s<26)preload(2)
-  const opening=wave(.53,1),closing=wave(34,34.55)
+  const opening=wave(.53,1),closing=wave(32,32.55)
   show(iso,1-opening+closing)
   iso.style.clipPath='inset('+100*(closing?1-closing:0)+'% 0 '+100*(closing?0:opening)+'% 0)'
-  const enter=wave(4,5),column=wave(13.79,14),returning=wave(33,34)
+  const enter=wave(4,5),column=wave(13.79,14),returning=wave(31,32)
   show(live,enter-column+returning-closing)
   inner.style.clipPath='inset('+(100*(1-enter))+'% 0 '+100*closing+'% 0)'
-  if(live.style.visibility==='visible')draw(live,{progress:s>=33?s-15:s,moving})
+  if(live.style.visibility==='visible')draw(live,{progress:s>=31?s-13:s,moving})
   pages.forEach((p,i)=>{
    const group=series.findIndex((n,j)=>i>=n&&i<n+systemCounts[j])
    if(group>=0&&i!==series[group]){show(p,0);return}
@@ -491,16 +504,16 @@ function narrate(moves=false){
   const h=container.clientHeight
   if(auto!==null){
    const sec=(t-auto)/1000,i=starts.filter(n=>n<=sec).length-1
-   if(i>=lastStop){auto=null;container.scrollTop=lastStop*h}
+   if(i>=lastStop){auto=null;seek(lastStop)}
    else{
     const duration=Math.min(3,(starts[i+1]-starts[i])*.58)
-    container.scrollTop=h*(i+ease((sec-starts[i+1]+duration)/duration))
+    seek(i+ease((sec-starts[i+1]+duration)/duration))
    }
   }else if(flight){
    const u=(t-flight.start)/flight.duration
-   container.scrollTop=h*(flight.from+(flight.to-flight.from)*ease(u));if(u>=1)flight=null
+   seek(flight.from+(flight.to-flight.from)*ease(u));if(u>=1)flight=null
   }
-  const goal=Math.min(lastStop,Math.max(0,container.scrollTop/h))
+  const goal=Math.min(lastStop,Math.max(0,container.scrollTop/h-hold))
   cur+= (goal-cur)*(reduce?1:1-Math.exp(-Math.min(80,t-last)*.011));last=t
   const moving=Math.abs(goal-cur)>.001
   if(!moving)cur=goal
@@ -524,16 +537,16 @@ function narrate(moves=false){
   const to=k==='End'?lastStop:k==='Home'?0:Math.max(0,Math.min(lastStop,(flight?.to??Math.round(cur))+dir))
   if(!dir&&!['Home','End'].includes(k))return
   cancel()
-  if(reduce||!dir)container.scrollTop=to*container.clientHeight
+  if(reduce||!dir)seek(to)
   else flight={from:cur,to,start:performance.now(),duration:Math.min(cur,to)>=12&&Math.min(cur,to)<14?3200:Math.min(cur,to)>=5&&Math.min(cur,to)<13?1900:1350}
   refresh()
  }
- if(moves){cur=5;container.scrollTop=5*container.clientHeight;$('.storyNav').href='#explore';$('.storyNav').textContent='Back to model'}
+ if(moves){cur=5;seek(5);$('.storyNav').href='#explore';$('.storyNav').textContent='Back to model'}
  paint(cur,false);ready()
 }
 const renderNames=['Hall, West 1','Main hall','Main hall from level two','Library','Café','Café, counter','Gallery, planar','Gallery, enclave','Gallery, grid','Gallery, mix','Windows closed','Windows open']
 const renderTones=['#525c8f','#636d9d','#646f9f','#5b6598','#556196','#5c6799','#606895','#606895','#606895','#606895','#757c9e','#757c9e']
-const renderURL=i=>'art/renders/'+String(i).padStart(2,'0')+'.jpg?v=1'
+const renderURL=i=>'art/renders/'+String(i).padStart(2,'0')+'.jpg?v=2'
 function renders(i){
  const count=renderNames.length
  page(nav(modelLink+word(12)+link('views/0','Model views'),'<div class="stage">'+`<img draggable="false" class="fitted" alt="${renderNames[i]}" src="${renderURL(i)}">`+'</div>')+'<footer class="renderTabs">'+tabs(renderNames,'renders',i)+'<small>Scale figures: Entourage Library, Syracuse University School of Architecture</small></footer>','drawing')
