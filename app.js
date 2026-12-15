@@ -357,18 +357,16 @@ function narrate(moves=false){
  sceneStop(7,photo(3,pic('detail-f8.svg','Glass pivot open')),'The glass opens at door height, like a Madrid balcony.'),
  sceneStop(8,photo(2,pic('detail-f10.svg','Mesh and glass open')),'The steel lattice pivots with the glass. I use the celosía for shade, privacy and air.'),
  ...sequence(1),...sequence(2),
- sceneStop(9,board('3.svg','Level One'),'The plan shows the three buildings as one public floor.'),
- sceneStop(9,board('7.svg','Section Perspective'),'The section shows the sunken court, the stilts and the roof bearing on its columns.'),
  sceneStop(10,'','The embassy today is a building you look at through a fence. This is a building you walk into, read in, and sit in a lecture.'),
  sceneStop(10,'','That is the project. A public house, returned.<a class="end" href="#explore">Explore project further</a>')]
  root.innerHTML='<article class="story"><div class="run"><div class="pin"><div class="paper"><div class="window">'+pic('iso.svg?v=review3','Casa Americana')+'<div class="inside">'+cv(5)+'</div></div></div>'+stops.join('')+'<a class="storyNav" href="#">Home</a></div></div></article>'
  const container=$('.story'),pages=all('section'),live=$('.inside canvas'),paper=$('.paper'),iso=$('.window img')
  const starts=[0,10,28,45,68,90,101,113,126,140,155,170,184,198,
-  210,213,216,219,222,225,229,233,236,239,242,245,248,251,254,257,260,263,266,279,291,306]
+  210,213,216,219,222,225,229,233,236,239,242,245,248,251,254,257,260,263,266,281]
  const lastStop=stops.length-1
  $('.run').style.height=stops.length*100+'dvh'
  const series=[14,21,26]
- for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2'],[32,'sheet/3'],[33,'sheet/7']]){
+ for(const [i,n] of [[14,'systems/0'],[21,'systems/1'],[26,'systems/2']]){
   const big=pages[i].querySelector('.big')
   big.innerHTML=link(n,big.innerHTML)
   if(n.startsWith('systems')){
@@ -393,7 +391,7 @@ function narrate(moves=false){
    el.style.visibility=amount>0?'visible':'hidden'
    el.inert=amount<.5
   }
-  const start=1-wave(0,.68),end=wave(34.15,35)
+  const start=1-wave(0,.68),end=wave(32.15,33)
   const edge=start+end
   const w=container.clientWidth,h=container.clientHeight
   const pw=w+(Math.min(w,2*h*1920/3350)-w)*edge
@@ -401,7 +399,7 @@ function narrate(moves=false){
   paper.style.width=pw+'px'
   paper.style.left=(w-pw)/2+'px'
   paper.style.top=((h/2-.455*ph)*(1-edge)+(h-ph)*end)+'px'
-  const pull=wave(13,13.79)*(1-wave(32,33))
+  const pull=wave(13,13.79)*(1-wave(31,32))
   const inner=live.parentElement
   inner.style.width='100%';inner.style.left='0';inner.style.height=h+'px'
   inner.style.transform='translateY(-50%) scale('+(.8+.2*pull)+')'
@@ -410,13 +408,13 @@ function narrate(moves=false){
   if(s>=12&&s<14)preload(0)
   if(s>=18&&s<21)preload(1)
   if(s>=24&&s<26)preload(2)
-  const opening=wave(.53,1),closing=wave(34,34.55)
+  const opening=wave(.53,1),closing=wave(32,32.55)
   show(iso,1-opening+closing)
   iso.style.clipPath='inset('+100*(closing?1-closing:0)+'% 0 '+100*(closing?0:opening)+'% 0)'
-  const enter=wave(4,5),column=wave(13.79,14),returning=wave(33,34)
+  const enter=wave(4,5),column=wave(13.79,14),returning=wave(31,32)
   show(live,enter-column+returning-closing)
   inner.style.clipPath='inset('+(100*(1-enter))+'% 0 '+100*closing+'% 0)'
-  if(live.style.visibility==='visible')draw(live,{progress:s>=33?s-15:s,moving})
+  if(live.style.visibility==='visible')draw(live,{progress:s>=31?s-13:s,moving})
   pages.forEach((p,i)=>{
    const group=series.findIndex((n,j)=>i>=n&&i<n+systemCounts[j])
    if(group>=0&&i!==series[group]){show(p,0);return}
