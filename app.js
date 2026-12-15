@@ -490,8 +490,10 @@ function narrate(moves=false){
  paint(cur,false);ready()
 }
 function renders(i){
- const views=['West','Southwest','Court','Roof','Underside']
- page(nav(modelLink+word(12)+btn("operate","Open windows"),'<div class="stage">'+cv(5,{paper:true,zoom:[1.22,1.04,1.1,1,1][i],angle:[-.78,0,1.85,.1,.23][i],top:[-.54,0,-.37,.89,0][i],under:i===4})+'</div>')+'<footer>Rhino studies '+tabs(views,'renders',i)+'</footer>')
+ // Preserve existing public camera links. The retired view at 2 opens West.
+ const views=['West','Southwest',,'Roof','Underside']
+ if(!views[i])i=0
+ page(nav(modelLink+word(12)+btn("operate","Open windows"),'<div class="stage">'+cv(5,{paper:true,zoom:[1.22,1.04,,1,1][i],angle:[-.78,0,,.1,.23][i],top:[-.54,0,,.89,0][i],under:i===4})+'</div>')+'<footer>Rhino studies '+tabs(views,'renders',i)+'</footer>')
  const c=$('canvas');c.className='wide';windowControl();refresh=()=>draw(c,{opening:openFraction,moving:openFraction%1!==0});refresh()
 }
 function route(){
